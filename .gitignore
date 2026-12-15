@@ -4,3 +4,5 @@ __pycache__/
 .ipynb_checkpoints/
 .venv/
 logs/
+/data
+model/resnet1d_full_raw.pt

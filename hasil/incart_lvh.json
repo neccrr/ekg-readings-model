@@ -1,0 +1,1020 @@
+{
+ "keterangan": "INCART, rekaman pertama tiap pasien (32 pasien: 4 LVH, 28 non-LVH), 5 menit pertama. tools/eval_incart.py",
+ "model_lama_mode_istirahat": {
+  "lvh_terdeteksi": 4,
+  "n_lvh": 4,
+  "positif_palsu_non_lvh": 16,
+  "n_non_lvh": 28,
+  "rekaman_positif_palsu": [
+   "I03",
+   "I06",
+   "I12",
+   "I16",
+   "I18",
+   "I23",
+   "I27",
+   "I33",
+   "I38",
+   "I42",
+   "I51",
+   "I62",
+   "I65",
+   "I68",
+   "I70",
+   "I74"
+  ]
+ },
+ "mode_istirahat": {
+  "mode": "istirahat",
+  "ringkasan": {
+   "lvh_terdeteksi": 4,
+   "n_lvh": 4,
+   "positif_palsu_non_lvh": 18,
+   "n_non_lvh": 28,
+   "rekaman_positif_palsu": [
+    "I03",
+    "I06",
+    "I08",
+    "I12",
+    "I16",
+    "I18",
+    "I27",
+    "I33",
+    "I38",
+    "I42",
+    "I47",
+    "I49",
+    "I51",
+    "I62",
+    "I65",
+    "I68",
+    "I70",
+    "I74"
+   ]
+  },
+  "rekaman": [
+   {
+    "rekaman": "I01",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension patient 1 PVCs, noise",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0859,
+     "LVH": 0.0372,
+     "VCLVH": 0.009,
+     "HVOLT": 0.006,
+     "RVH": 0.0028
+    }
+   },
+   {
+    "rekaman": "I03",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Acute MI patient 2 ST elevation, PVCs",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.18 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.1752,
+     "LVH": 0.0364,
+     "VCLVH": 0.0126,
+     "HVOLT": 0.003,
+     "RVH": 0.0101
+    }
+   },
+   {
+    "rekaman": "I06",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Transient ischemic attack patient 3 ST changes, PVCs",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.20 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.1972,
+     "LVH": 0.1412,
+     "VCLVH": 0.0309,
+     "HVOLT": 0.0035,
+     "RVH": 0.0003
+    }
+   },
+   {
+    "rekaman": "I08",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.15 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.1549,
+     "LVH": 0.1045,
+     "VCLVH": 0.1134,
+     "HVOLT": 0.0105,
+     "RVH": 0.0005
+    }
+   },
+   {
+    "rekaman": "I09",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0485,
+     "LVH": 0.0234,
+     "VCLVH": 0.0183,
+     "HVOLT": 0.0011,
+     "RVH": 0.0004
+    }
+   },
+   {
+    "rekaman": "I12",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.19 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.1916,
+     "LVH": 0.1257,
+     "VCLVH": 0.0895,
+     "HVOLT": 0.006,
+     "RVH": 0.0015
+    }
+   },
+   {
+    "rekaman": "I15",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Transient ischemic attack patient 7 ST depression, PVCs",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0459,
+     "LVH": 0.0231,
+     "VCLVH": 0.0137,
+     "HVOLT": 0.0015,
+     "RVH": 0.0001
+    }
+   },
+   {
+    "rekaman": "I16",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Transient ischemic attack patient 8 right bundle branch block, polymorphic PVCs, noise",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.16 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.1572,
+     "LVH": 0.0207,
+     "VCLVH": 0.0095,
+     "HVOLT": 0.0007,
+     "RVH": 0.0922
+    }
+   },
+   {
+    "rekaman": "I18",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi ventrikel kiri (LVH) p=0.32 (AUC uji 0.95)"
+    ],
+    "p": {
+     "HYP": 0.4017,
+     "LVH": 0.3181,
+     "VCLVH": 0.0843,
+     "HVOLT": 0.0108,
+     "RVH": 0.0035
+    }
+   },
+   {
+    "rekaman": "I20",
+    "lvh_sumber": true,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension, left ventricular hypertrophy patient 10 ventricular couplets, fusion beats; APCs, atrial couplets, blocked APCs, paroxysmal supraventricular tachycardia",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi ventrikel kiri (LVH) p=0.46 (AUC uji 0.95)"
+    ],
+    "p": {
+     "HYP": 0.4709,
+     "LVH": 0.4625,
+     "VCLVH": 0.2324,
+     "HVOLT": 0.0063,
+     "RVH": 0.0003
+    }
+   },
+   {
+    "rekaman": "I23",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Earlier MI patient 11 polymorphic PVCs, intraventricular block",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0667,
+     "LVH": 0.015,
+     "VCLVH": 0.003,
+     "HVOLT": 0.0012,
+     "RVH": 0.0011
+    }
+   },
+   {
+    "rekaman": "I25",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Sinus node dysfunction patient 12 paroxysmal VT",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0416,
+     "LVH": 0.0226,
+     "VCLVH": 0.005,
+     "HVOLT": 0.0011,
+     "RVH": 0.0002
+    }
+   },
+   {
+    "rekaman": "I27",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.19 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.1886,
+     "LVH": 0.1169,
+     "VCLVH": 0.0352,
+     "HVOLT": 0.011,
+     "RVH": 0.0027
+    }
+   },
+   {
+    "rekaman": "I29",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0546,
+     "LVH": 0.0161,
+     "VCLVH": 0.008,
+     "HVOLT": 0.0013,
+     "RVH": 0.0008
+    }
+   },
+   {
+    "rekaman": "I33",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.30 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.2977,
+     "LVH": 0.2722,
+     "VCLVH": 0.1475,
+     "HVOLT": 0.008,
+     "RVH": 0.0003
+    }
+   },
+   {
+    "rekaman": "I35",
+    "lvh_sumber": true,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension, left ventricular hypertrophy patient 16 ventricular couplets, fusion beats on tachycardia",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi ventrikel kiri (LVH) p=0.89 (AUC uji 0.95)",
+     "model: Kriteria voltase LVH p=0.44 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.898,
+     "LVH": 0.8891,
+     "VCLVH": 0.4378,
+     "HVOLT": 0.0136,
+     "RVH": 0.0019
+    }
+   },
+   {
+    "rekaman": "I38",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension patient 17 PVCs, couplets, triplets on tachycardia",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.16 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.1613,
+     "LVH": 0.0693,
+     "VCLVH": 0.0244,
+     "HVOLT": 0.0045,
+     "RVH": 0.0017
+    }
+   },
+   {
+    "rekaman": "I40",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Transient ischemic attack patient 18 PVCs, ventricular bigeminy, ST change",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0716,
+     "LVH": 0.0176,
+     "VCLVH": 0.005,
+     "HVOLT": 0.0014,
+     "RVH": 0.0005
+    }
+   },
+   {
+    "rekaman": "I42",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi ventrikel kiri (LVH) p=0.33 (AUC uji 0.95)",
+     "model: Kriteria voltase LVH p=0.27 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.41,
+     "LVH": 0.3347,
+     "VCLVH": 0.2695,
+     "HVOLT": 0.0391,
+     "RVH": 0.0021
+    }
+   },
+   {
+    "rekaman": "I44",
+    "lvh_sumber": true,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension, left ventricular hypertrophy patient 20 PVCs, paroxysmal VT",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi ventrikel kiri (LVH) p=0.88 (AUC uji 0.95)",
+     "model: Kriteria voltase LVH p=0.29 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.9016,
+     "LVH": 0.8849,
+     "VCLVH": 0.2931,
+     "HVOLT": 0.0062,
+     "RVH": 0.0013
+    }
+   },
+   {
+    "rekaman": "I47",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Earlier MI patient 21 PVCs on sinus arrhythmia, ventricular bigeminy",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.11 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.1091,
+     "LVH": 0.0878,
+     "VCLVH": 0.0618,
+     "HVOLT": 0.0017,
+     "RVH": 0.0006
+    }
+   },
+   {
+    "rekaman": "I49",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.14 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.1358,
+     "LVH": 0.1121,
+     "VCLVH": 0.0442,
+     "HVOLT": 0.0008,
+     "RVH": 0.0001
+    }
+   },
+   {
+    "rekaman": "I51",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi ventrikel kiri (LVH) p=0.43 (AUC uji 0.95)",
+     "model: Kriteria voltase LVH p=0.35 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.5306,
+     "LVH": 0.4344,
+     "VCLVH": 0.3525,
+     "HVOLT": 0.0201,
+     "RVH": 0.0013
+    }
+   },
+   {
+    "rekaman": "I54",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Earlier MI patient 24 PVCs, ventricular couplets, paroxysmal VT, noise",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0327,
+     "LVH": 0.0225,
+     "VCLVH": 0.0085,
+     "HVOLT": 0.0007,
+     "RVH": 0.0004
+    }
+   },
+   {
+    "rekaman": "I57",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension patient 25 fusion beats, ventricular couplets on tachycardia",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.072,
+     "LVH": 0.0291,
+     "VCLVH": 0.0056,
+     "HVOLT": 0.0025,
+     "RVH": 0.001
+    }
+   },
+   {
+    "rekaman": "I59",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0554,
+     "LVH": 0.0379,
+     "VCLVH": 0.0236,
+     "HVOLT": 0.0046,
+     "RVH": 0.0004
+    }
+   },
+   {
+    "rekaman": "I62",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Acute MI patient 27 ventricular rhythm, ST elevation",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.11 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.1072,
+     "LVH": 0.0495,
+     "VCLVH": 0.0415,
+     "HVOLT": 0.0031,
+     "RVH": 0.0016
+    }
+   },
+   {
+    "rekaman": "I65",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.25 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.2474,
+     "LVH": 0.1412,
+     "VCLVH": 0.0538,
+     "HVOLT": 0.0054,
+     "RVH": 0.0005
+    }
+   },
+   {
+    "rekaman": "I68",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.12 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.1242,
+     "LVH": 0.0452,
+     "VCLVH": 0.0571,
+     "HVOLT": 0.0011,
+     "RVH": 0.0061
+    }
+   },
+   {
+    "rekaman": "I70",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.20 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.2015,
+     "LVH": 0.1158,
+     "VCLVH": 0.0341,
+     "HVOLT": 0.0009,
+     "RVH": 0.0034
+    }
+   },
+   {
+    "rekaman": "I72",
+    "lvh_sumber": true,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension, left ventricular hypertrophy patient 31 PVCs and couplets on tachycardia",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi ventrikel kiri (LVH) p=0.96 (AUC uji 0.95)"
+    ],
+    "p": {
+     "HYP": 0.9608,
+     "LVH": 0.9553,
+     "VCLVH": 0.2184,
+     "HVOLT": 0.0009,
+     "RVH": 0.0009
+    }
+   },
+   {
+    "rekaman": "I74",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Earlier MI patient 32 numerous fusion beats and PVCs on tachycardia",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi (superclass) p=0.12 (AUC uji 0.90)"
+    ],
+    "p": {
+     "HYP": 0.1177,
+     "LVH": 0.0483,
+     "VCLVH": 0.0202,
+     "HVOLT": 0.0013,
+     "RVH": 0.0002
+    }
+   }
+  ]
+ },
+ "mode_holter": {
+  "mode": "holter",
+  "ringkasan": {
+   "lvh_terdeteksi": 3,
+   "n_lvh": 4,
+   "positif_palsu_non_lvh": 0,
+   "n_non_lvh": 28,
+   "rekaman_positif_palsu": []
+  },
+  "rekaman": [
+   {
+    "rekaman": "I01",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension patient 1 PVCs, noise",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0859,
+     "LVH": 0.0372,
+     "VCLVH": 0.009,
+     "HVOLT": 0.006,
+     "RVH": 0.0028
+    }
+   },
+   {
+    "rekaman": "I03",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Acute MI patient 2 ST elevation, PVCs",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.1752,
+     "LVH": 0.0364,
+     "VCLVH": 0.0126,
+     "HVOLT": 0.003,
+     "RVH": 0.0101
+    }
+   },
+   {
+    "rekaman": "I06",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Transient ischemic attack patient 3 ST changes, PVCs",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.1972,
+     "LVH": 0.1412,
+     "VCLVH": 0.0309,
+     "HVOLT": 0.0035,
+     "RVH": 0.0003
+    }
+   },
+   {
+    "rekaman": "I08",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.1549,
+     "LVH": 0.1045,
+     "VCLVH": 0.1134,
+     "HVOLT": 0.0105,
+     "RVH": 0.0005
+    }
+   },
+   {
+    "rekaman": "I09",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0485,
+     "LVH": 0.0234,
+     "VCLVH": 0.0183,
+     "HVOLT": 0.0011,
+     "RVH": 0.0004
+    }
+   },
+   {
+    "rekaman": "I12",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.1916,
+     "LVH": 0.1257,
+     "VCLVH": 0.0895,
+     "HVOLT": 0.006,
+     "RVH": 0.0015
+    }
+   },
+   {
+    "rekaman": "I15",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Transient ischemic attack patient 7 ST depression, PVCs",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0459,
+     "LVH": 0.0231,
+     "VCLVH": 0.0137,
+     "HVOLT": 0.0015,
+     "RVH": 0.0001
+    }
+   },
+   {
+    "rekaman": "I16",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Transient ischemic attack patient 8 right bundle branch block, polymorphic PVCs, noise",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.1572,
+     "LVH": 0.0207,
+     "VCLVH": 0.0095,
+     "HVOLT": 0.0007,
+     "RVH": 0.0922
+    }
+   },
+   {
+    "rekaman": "I18",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.4017,
+     "LVH": 0.3181,
+     "VCLVH": 0.0843,
+     "HVOLT": 0.0108,
+     "RVH": 0.0035
+    }
+   },
+   {
+    "rekaman": "I20",
+    "lvh_sumber": true,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension, left ventricular hypertrophy patient 10 ventricular couplets, fusion beats; APCs, atrial couplets, blocked APCs, paroxysmal supraventricular tachycardia",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.4709,
+     "LVH": 0.4625,
+     "VCLVH": 0.2324,
+     "HVOLT": 0.0063,
+     "RVH": 0.0003
+    }
+   },
+   {
+    "rekaman": "I23",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Earlier MI patient 11 polymorphic PVCs, intraventricular block",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0667,
+     "LVH": 0.015,
+     "VCLVH": 0.003,
+     "HVOLT": 0.0012,
+     "RVH": 0.0011
+    }
+   },
+   {
+    "rekaman": "I25",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Sinus node dysfunction patient 12 paroxysmal VT",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0416,
+     "LVH": 0.0226,
+     "VCLVH": 0.005,
+     "HVOLT": 0.0011,
+     "RVH": 0.0002
+    }
+   },
+   {
+    "rekaman": "I27",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.1886,
+     "LVH": 0.1169,
+     "VCLVH": 0.0352,
+     "HVOLT": 0.011,
+     "RVH": 0.0027
+    }
+   },
+   {
+    "rekaman": "I29",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0546,
+     "LVH": 0.0161,
+     "VCLVH": 0.008,
+     "HVOLT": 0.0013,
+     "RVH": 0.0008
+    }
+   },
+   {
+    "rekaman": "I33",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.2977,
+     "LVH": 0.2722,
+     "VCLVH": 0.1475,
+     "HVOLT": 0.008,
+     "RVH": 0.0003
+    }
+   },
+   {
+    "rekaman": "I35",
+    "lvh_sumber": true,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension, left ventricular hypertrophy patient 16 ventricular couplets, fusion beats on tachycardia",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi ventrikel kiri (LVH) p=0.89 (AUC uji 0.95)"
+    ],
+    "p": {
+     "HYP": 0.898,
+     "LVH": 0.8891,
+     "VCLVH": 0.4378,
+     "HVOLT": 0.0136,
+     "RVH": 0.0019
+    }
+   },
+   {
+    "rekaman": "I38",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension patient 17 PVCs, couplets, triplets on tachycardia",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.1613,
+     "LVH": 0.0693,
+     "VCLVH": 0.0244,
+     "HVOLT": 0.0045,
+     "RVH": 0.0017
+    }
+   },
+   {
+    "rekaman": "I40",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Transient ischemic attack patient 18 PVCs, ventricular bigeminy, ST change",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0716,
+     "LVH": 0.0176,
+     "VCLVH": 0.005,
+     "HVOLT": 0.0014,
+     "RVH": 0.0005
+    }
+   },
+   {
+    "rekaman": "I42",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.41,
+     "LVH": 0.3347,
+     "VCLVH": 0.2695,
+     "HVOLT": 0.0391,
+     "RVH": 0.0021
+    }
+   },
+   {
+    "rekaman": "I44",
+    "lvh_sumber": true,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension, left ventricular hypertrophy patient 20 PVCs, paroxysmal VT",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi ventrikel kiri (LVH) p=0.88 (AUC uji 0.95)"
+    ],
+    "p": {
+     "HYP": 0.9016,
+     "LVH": 0.8849,
+     "VCLVH": 0.2931,
+     "HVOLT": 0.0062,
+     "RVH": 0.0013
+    }
+   },
+   {
+    "rekaman": "I47",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Earlier MI patient 21 PVCs on sinus arrhythmia, ventricular bigeminy",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.1091,
+     "LVH": 0.0878,
+     "VCLVH": 0.0618,
+     "HVOLT": 0.0017,
+     "RVH": 0.0006
+    }
+   },
+   {
+    "rekaman": "I49",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.1358,
+     "LVH": 0.1121,
+     "VCLVH": 0.0442,
+     "HVOLT": 0.0008,
+     "RVH": 0.0001
+    }
+   },
+   {
+    "rekaman": "I51",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.5306,
+     "LVH": 0.4344,
+     "VCLVH": 0.3525,
+     "HVOLT": 0.0201,
+     "RVH": 0.0013
+    }
+   },
+   {
+    "rekaman": "I54",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Earlier MI patient 24 PVCs, ventricular couplets, paroxysmal VT, noise",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0327,
+     "LVH": 0.0225,
+     "VCLVH": 0.0085,
+     "HVOLT": 0.0007,
+     "RVH": 0.0004
+    }
+   },
+   {
+    "rekaman": "I57",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension patient 25 fusion beats, ventricular couplets on tachycardia",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.072,
+     "LVH": 0.0291,
+     "VCLVH": 0.0056,
+     "HVOLT": 0.0025,
+     "RVH": 0.001
+    }
+   },
+   {
+    "rekaman": "I59",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.0554,
+     "LVH": 0.0379,
+     "VCLVH": 0.0236,
+     "HVOLT": 0.0046,
+     "RVH": 0.0004
+    }
+   },
+   {
+    "rekaman": "I62",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Acute MI patient 27 ventricular rhythm, ST elevation",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.1072,
+     "LVH": 0.0495,
+     "VCLVH": 0.0415,
+     "HVOLT": 0.0031,
+     "RVH": 0.0016
+    }
+   },
+   {
+    "rekaman": "I65",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.2474,
+     "LVH": 0.1412,
+     "VCLVH": 0.0538,
+     "HVOLT": 0.0054,
+     "RVH": 0.0005
+    }
+   },
+   {
+    "rekaman": "I68",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.1242,
+     "LVH": 0.0452,
+     "VCLVH": 0.0571,
+     "HVOLT": 0.0011,
+     "RVH": 0.0061
+    }
+   },
+   {
+    "rekaman": "I70",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.2015,
+     "LVH": 0.1158,
+     "VCLVH": 0.0341,
+     "HVOLT": 0.0009,
+     "RVH": 0.0034
+    }
+   },
+   {
+    "rekaman": "I72",
+    "lvh_sumber": true,
+    "diagnosis_sumber": "Coronary artery disease, arterial hypertension, left ventricular hypertrophy patient 31 PVCs and couplets on tachycardia",
+    "hipertrofi_dilaporkan": true,
+    "dasar": [
+     "model: Hipertrofi ventrikel kiri (LVH) p=0.96 (AUC uji 0.95)"
+    ],
+    "p": {
+     "HYP": 0.9608,
+     "LVH": 0.9553,
+     "VCLVH": 0.2184,
+     "HVOLT": 0.0009,
+     "RVH": 0.0009
+    }
+   },
+   {
+    "rekaman": "I74",
+    "lvh_sumber": false,
+    "diagnosis_sumber": "Earlier MI patient 32 numerous fusion beats and PVCs on tachycardia",
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
+    "p": {
+     "HYP": 0.1177,
+     "LVH": 0.0483,
+     "VCLVH": 0.0202,
+     "HVOLT": 0.0013,
+     "RVH": 0.0002
+    }
+   }
+  ]
+ }
+}

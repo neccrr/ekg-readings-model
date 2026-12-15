@@ -175,7 +175,9 @@ def make_handler(M, S):
                     finally:
                         os.unlink(tmp)
                 t2 = time.perf_counter()
-                out = P.predict_signal(sig, fs, M)
+                q = parse_qs(urlparse(self.path).query)  # ?holter=1 : ambang voltase mode Holter / Mason–Likar
+                holter = q.get('holter', ['0'])[0].lower() in ('1', 'true', 'ya')
+                out = P.predict_signal(sig, fs, M, holter=holter)
                 out = {k: v for k, v in out.items() if not k.startswith('_')}
                 t3 = time.perf_counter()
                 tm = {'read_ms': round((t1 - t0) * 1000, 2), 'parse_ms': round((t2 - t1) * 1000, 2),
@@ -187,6 +189,7 @@ def make_handler(M, S):
                 self._json(200, out)
                 pos = [h for h in out['hasil'] if h['positif']]
                 fs_txt = f'{src_fs}→{fs:g} Hz (diubah di browser)' if src_fs and float(src_fs) != fs else f'{fs:g} Hz'
+                fs_txt += ', mode Holter' if holter else ''
                 log.info('PREDIKSI %s | %s, %.1f s, %d jendela, %.0f KB | baca %.0f · parse %.0f · pra-proses %.0f · '
                          'inferensi %.0f · total %.0f ms (%d× realtime) | %s',
                          name, fs_txt, out['durasi_detik'], out['jumlah_jendela'], n / 1024, tm['read_ms'], tm['parse_ms'],
