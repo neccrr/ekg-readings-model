@@ -311,14 +311,19 @@ function forward(M, W, x) {
   }
   return out;
 }
-// sig: array of 12 Float32Array (mV, 100 Hz). Jendela 10 s, geser 5 s, rata-rata.
+// sig: array of 12 Float32Array (mV, 100 Hz). Sama dengan predict.py: jendela 10 s (geser 5 s; 10 s bila > 60 s),
+// offset DC (median) tiap sadapan dibuang per jendela, probabilitas semua label dirata-rata.
+function medianOf(a) { const b = Float32Array.from(a).sort(); const n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; }
 function predictSignal(M, W, sig) {
-  const N = sig[0].length, starts = [];
-  for (let s = 0; s + 1000 <= N; s += 500) starts.push(s);
-  const acc = [0, 0, 0, 0, 0];
+  const N = sig[0].length, starts = [], step = N > 6000 ? 1000 : 500;
+  for (let s = 0; s + 1000 <= N; s += step) starts.push(s);
+  const acc = new Array(M.head.o).fill(0);
   for (const s0 of starts) {
     const x = new Float32Array(12000);
-    for (let l = 0; l < 12; l++) for (let t = 0; t < 1000; t++) x[l * 1000 + t] = (sig[l][s0 + t] - M.mu[l]) / M.sd[l];
+    for (let l = 0; l < 12; l++) {
+      const seg = sig[l].subarray(s0, s0 + 1000), med = medianOf(seg);
+      for (let t = 0; t < 1000; t++) x[l * 1000 + t] = (seg[t] - med - M.mu[l]) / M.sd[l];
+    }
     forward(M, W, x).forEach((p, i) => acc[i] += p / starts.length);
   }
   return { probs: acc, windows: starts.length };
@@ -352,7 +357,7 @@ function resampleTo100(ch, fs) {
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { f16ToF32, b64ToBytes, forward, predictSignal, resampleTo100 };
+if (typeof module !== 'undefined') module.exports = { f16ToF32, b64ToBytes, forward, medianOf, predictSignal, resampleTo100 };
 
 // ===== Pengukuran EKG berbasis aturan (port dari src/measure.py, fs tetap 100 Hz) =====
 const M_LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
