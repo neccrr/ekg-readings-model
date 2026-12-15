@@ -42,7 +42,7 @@ Tekan `Ctrl+C` untuk menghentikan server; ringkasan sesi (jumlah permintaan, med
 Setiap EKG menghasilkan **laporan 8 kategori** (di web, terminal, dan API) yang menggabungkan dua sumber:
 
 - **Model** (`model/resnet1d_full.pt`): 1D ResNet multi-tugas yang mengeluarkan 5 superclass + **53 kode SCP-ECG** PTB-XL (semua kode dengan ≥ 50 contoh). Macro AUC uji: superclass 0,926, kode rinci 0,920. Ambang per kode = F1 maksimum di set validasi, minimal 0,10.
-- **Pengukuran berbasis aturan** (`src/measure.py`, versi JS di `web/`): frekuensi jantung, irama, PR, QRS, QT/QTc, aksis, voltase, deviasi ST, PVC/PAC, kualitas sinyal, plus heuristik untuk pola yang **tidak ada di PTB-XL** (VF, asistol, takikardia kompleks lebar, blok AV derajat 2/3, flutter, irama junctional/idioventrikular).
+- **Pengukuran berbasis aturan** (`src/measure.py`, versi JS di `web/`): frekuensi jantung, irama, PR, QRS, QT/QTc, aksis, voltase, deviasi ST, PVC/PAC, kualitas sinyal, plus heuristik untuk pola yang **tidak ada di PTB-XL** (VF, asistol, takikardia kompleks lebar, run VT, blok AV derajat 2/3, flutter, irama junctional/idioventrikular). Model tetap memakai sinyal 100 Hz, tetapi pengukuran memakai **sinyal asli hingga 500 Hz** (input > 500 Hz diturunkan ke 500 Hz) sebelum diturunkan, sehingga interval jauh lebih dekat ke pengukuran mesin EKG klinis (lihat tabel di bawah).
 
 | Kategori | Dari model (AUC uji) | Dari pengukuran / heuristik | Belum didukung |
 |---|---|---|---|
@@ -51,16 +51,43 @@ Setiap EKG menghasilkan **laporan 8 kategori** (di web, terminal, dan API) yang 
 | 3. Atrium | PAC (0.93), fibrilasi atrium (0.98), aritmia supraventrikular (0.92) | AF (RR tidak teratur tanpa P), flutter (aktivitas atrium 250–400/menit) | MAT spesifik |
 | 4. Junctional | — | irama junctional/escape, SVT/AVNRT | PJC |
 | 5. Blok AV | blok AV 1 (0.97) | PR > 220 ms; P lebih banyak dari QRS (derajat 2/3) | pembedaan Mobitz I vs II |
-| 6. Ventrikel | PVC (0.99), bigemini (0.95) | VF, asistol, takikardia kompleks lebar, run ≥ 3 denyut ektopik, AIVR | Torsades de Pointes |
+| 6. Ventrikel | PVC (0.99), bigemini (0.95) | VF, asistol, takikardia kompleks lebar, run VT ≥ 3 denyut > 100/menit yang berbeda dari template sinus pasien, AIVR | Torsades de Pointes |
 | 7. Konduksi & aksis | RBBB (1.00), LBBB (1.00), LAFB (0.98), LPFB (0.91), WPW (0.81) | aksis < −30° / > +90° | — |
 | 8. Iskemia/infark/hipertrofi/QT | MI inferior (0.92), anteroseptal (0.97), iskemia (0.96), LVH (0.94), pembesaran atrium, QT panjang (0.85) | elevasi ST ≥ 2 sadapan bersebelahan, QTc > 490 / < 340 ms | — |
 
 **Validasi pengukuran** (2.158 EKG uji PTB-XL, dibandingkan label kardiolog): sinus takikardia sensitivitas 0,94/PPV 0,75; fibrilasi atrium 0,58/0,92; aksis kiri vs LAFB 0,80/0,58. Median EKG normal: PR 180, QRS 90, QTc 397 ms. VF terdeteksi 3/3 segmen CU Ventricular Tachyarrhythmia DB tanpa positif palsu di PTB-XL; asistol terdeteksi pada sinyal datar.
 
+**Akurasi interval** (fold 10 PTB-XL, 2.198 EKG; rujukan: pengukuran global GE 12SL di [PTB-XL+](https://physionet.org/content/ptb-xl-plus/1.0.1/), algoritme EKG klinis yang dijalankan pada 500 Hz; konstanta 500 Hz disetel pada fold 9). Selisih = otomatis − 12SL, dalam ms:
+
+| Interval | Input | Bias | MAE | ≤ 10 ms | ≤ 20 ms | r |
+|---|---|---|---|---|---|---|
+| PR | 100 Hz (sebelumnya) | +16 | 21 | 27% | 55% | 0,75 |
+| PR | **500 Hz** | −2 | **13** | **57%** | **82%** | 0,82 |
+| QRS | 100 Hz (sebelumnya) | +2 | 8 | 77% | 96% | 0,85 |
+| QRS | **500 Hz** | +1 | **5** | **92%** | **98%** | 0,92 |
+| QT | 100 Hz (sebelumnya) | −16 | 27 | 14% | 43% | 0,66 |
+| QT | **500 Hz** | −2 | **13** | **59%** | **85%** | 0,86 |
+| QTc (Bazett) | 100 Hz (sebelumnya) | −15 | 30 | 15% | 40% | 0,60 |
+| QTc (Bazett) | **500 Hz** | −1 | **15** | **56%** | **81%** | 0,79 |
+
+Pada 250 Hz (mis. Holter) hasilnya setara: MAE PR 14, QRS 6, QT 12, QTc 14 ms. Delineasi resolusi tinggi (≥ 250 Hz): ambang awal/akhir QRS 5% kecepatan spasial, awal P pada 35% puncak P di II, akhir T = persentil ke-75 akhir T metode tangen per sadapan (median beat diperhalus 60 ms). Input 100 Hz tetap memakai aturan lama (sama dengan versi JS di browser). Reproduksi: `python tools/eval_intervals.py --ptbxl <folder PTB-XL> --ptbxl-plus <folder PTB-XL+> --fold 10`.
+
+**Deteksi run VT** (`_ventricular_runs` di `src/measure.py`): denyut dikelompokkan menurut korelasi morfologi QRS 12 sadapan; template sinus = kelompok besar dengan QRS tersempit, dibuat ulang per 60 detik karena morfologi sinus bergeser selama Holter. Run = ≥ 3 denyut berturut-turut dengan korelasi < 0,75 terhadap template sinus dan RR < 0,6 s (> 100/menit), yang secara keseluruhan ≥ 1,1× lebih lebar dari QRS sinus pasien dan mirip satu sama lain (monomorfik). Tidak bergantung pada lebar QRS absolut. Diuji pada 75 rekaman INCART utuh (30 menit, anotasi denyut):
+
+| | 257 Hz (asli) | 100 Hz |
+|---|---|---|
+| Run VT beranotasi (≥ 3 V, > 100/menit) terdeteksi | 109/118 (92%) | 107/118 (91%) |
+| I30: run VT terdeteksi / positif palsu | 17/17 / 0 | 17/17 / 0 |
+| Rekaman dengan VT yang ditandai | 13/14 | 12/14 |
+| Rekaman tanpa run V ≥ 3 yang ditandai (aturan lama → baru) | 18/57 → 7/57 | 19/57 → 10/57 |
+| EKG PTB-XL fold 10 yang ditandai (tanpa VT; lama → baru) | 5 → 1 dari 2.198 (500 Hz) | 2 → 0 dari 2.198 |
+
+Ambang dipilih pada INCART yang sama (belum ada set uji VT terpisah). Reproduksi: `python tools/eval_vt_incart.py --incart <folder INCART> --ptbxl <folder PTB-XL>`.
+
 **Keterbatasan yang diketahui:**
-- Heuristik VT gagal pada run VT di data Holter INCART (I30) karena lebar QRS terukur terlalu sempit. Jangan andalkan kategori 6 untuk VT.
+- Deteksi run VT butuh denyut sinus di rekaman yang sama sebagai pembanding. Potongan pendek yang seluruhnya VT (tanpa denyut sinus) hanya tertangkap aturan takikardia kompleks lebar (QRS ≥ 120 ms), yang pada VT I30 tetap gagal karena QRS-nya terukur ±110 ms. Run VT polimorfik dapat terlewat karena syarat monomorfik.
 - Kode jarang (QT panjang, efek elektrolit, voltase tinggi) hampir tidak pernah positif setelah ambang minimum 0,10. Jadi QT panjang praktis hanya terdeteksi dari pengukuran QTc.
-- Interval diukur pada 100 Hz (resolusi 10 ms) dari median beat. Hasilnya perkiraan, tidak setara pembacaan manual.
+- Interval diukur dari median beat. Pada input 100 Hz (resolusi 10 ms) selisihnya besar (lihat tabel); unggah sinyal asli (250–500 Hz) agar diukur pada resolusi tinggi. Rujukan validasi adalah algoritme 12SL, bukan pembacaan manual kardiolog. Mode JavaScript di browser (tanpa server lokal) selalu mengukur pada 100 Hz.
 - PPV pengukuran ST/T, PVC, dan voltase LVH rendah dibanding label kardiolog. Karena itu temuan tersebut di laporan diambil dari model, bukan dari aturan.
 
 ## Uji eksternal
@@ -200,7 +227,7 @@ Contoh input siap pakai ada di `contoh/` (EKG dari set uji PTB-XL: normal, MI, S
 ```
 src/        preprocessing, pelatihan, evaluasi, prediksi (predict.py), pengukuran (measure.py), laporan 8 kategori (report.py)
 contoh/     contoh input CSV (PTB-XL) + digitasi/ (EKG hasil digitalisasi gambar)
-tools/      digitalisasi EKG dari gambar (digitize.py, build_csv.py)
+tools/      digitalisasi EKG dari gambar (digitize.py, build_csv.py); validasi interval (eval_intervals.py) dan run VT (eval_vt_incart.py)
 docs/       makalah lengkap (PDF) + dokumentasi pelatihan (TRAINING.md)
 web/        versi browser (index.html, mandiri) + sumber JS: engine.js (model), measure.js (pengukuran), report.js (laporan)
 notebook/   notebook lengkap siap-Colab (penjelasan Bahasa Indonesia)
@@ -212,6 +239,7 @@ hasil/      kurva ROC, saliency, kurva pelatihan, metrik JSON, log
 
 - Strodthoff N, Wagner P, Schaeffter T, Samek W. Deep learning for ECG analysis: benchmarks and insights from PTB-XL. *IEEE J Biomed Health Inform*. 2021;25(5):1519–1528. [doi:10.1109/JBHI.2020.3022989](https://doi.org/10.1109/JBHI.2020.3022989)
 - St Petersburg INCART 12-lead Arrhythmia Database; CU Ventricular Tachyarrhythmia Database. PhysioNet.
+- Strodthoff N, Mehari T, Nagel C, dkk. PTB-XL+, a comprehensive electrocardiographic feature dataset. *Sci Data*. 2023;10:279. [doi:10.1038/s41597-023-02153-8](https://doi.org/10.1038/s41597-023-02153-8)
 - Wagner P, Strodthoff N, Bousseljot RD, dkk. PTB-XL, a large publicly available electrocardiography dataset. *Sci Data*. 2020;7:154. [doi:10.1038/s41597-020-0495-6](https://doi.org/10.1038/s41597-020-0495-6)
 - Goldberger AL, dkk. PhysioBank, PhysioToolkit, and PhysioNet. *Circulation*. 2000;101(23):e215–e220.
 - Hannun AY, dkk. Cardiologist-level arrhythmia detection and classification in ambulatory electrocardiograms using a deep neural network. *Nat Med*. 2019;25:65–69. [doi:10.1038/s41591-018-0268-3](https://doi.org/10.1038/s41591-018-0268-3)

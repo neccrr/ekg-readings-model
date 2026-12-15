@@ -82,6 +82,90 @@ function m_corr(a, b) {
 }
 const m_r0 = v => Math.round(v), m_r2 = v => Math.round(v * 100) / 100;
 
+// Run takikardia kompleks lebar / VT berbasis morfologi (port _ventricular_runs di src/measure.py).
+// Denyut dibandingkan dengan template sinus pasien (per potongan 60 s), bukan median semua denyut.
+function m_unit(seg) {              // seg: [T][12] -> vektor satuan (rerata per sadapan dibuang), urutan t*12+l
+  const T = seg.length, v = new Float64Array(T * 12);
+  for (let l = 0; l < 12; l++) { let m = 0; for (let t = 0; t < T; t++) m += seg[t][l]; m /= T; for (let t = 0; t < T; t++) v[t * 12 + l] = seg[t][l] - m; }
+  let n = 0; for (const u of v) n += u * u; n = Math.sqrt(n) + 1e-9; for (let i = 0; i < v.length; i++) v[i] /= n;
+  return v;
+}
+const m_dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+function m_medTpl(segs) {           // median per sampel per sadapan dari beberapa segmen [T][12]
+  const T = segs[0].length, o = [], tmp = new Float64Array(segs.length);
+  for (let t = 0; t < T; t++) { const row = new Float64Array(12); for (let l = 0; l < 12; l++) { segs.forEach((s, k) => tmp[k] = s[t][l]); row[l] = m_median(tmp); } o.push(row); }
+  return o;
+}
+function m_qrsWidth(tpl) {          // sampel dengan kecepatan spasial > 30% puncak
+  const v = []; for (let t = 1; t < tpl.length; t++) { let s = 0; for (let l = 0; l < 12; l++) s += Math.abs(tpl[t][l] - tpl[t - 1][l]); v.push(s); }
+  const mx = Math.max(...v); return mx > 0 ? v.filter(u => u > 0.3 * mx).length : 0;
+}
+function m_clusters(U, thr, minFrac, maxN = 6) {
+  const n = U.length, C = U.map(a => U.map(b => m_dot(a, b))), free = new Array(n).fill(true), out = [];
+  while (out.length < maxN && free.filter(Boolean).length >= 3) {
+    let k = 0, best = -1;
+    for (let i = 0; i < n; i++) { let c = 0; if (free[i]) for (let j = 0; j < n; j++) if (free[j] && C[i][j] >= thr) c++; if (c > best) { best = c; k = i; } }
+    const mem = []; if (free[k]) for (let j = 0; j < n; j++) if (free[j] && C[k][j] >= thr) mem.push(j);
+    if (mem.length < Math.max(3, minFrac * n)) break;
+    out.push(mem); mem.forEach(j => free[j] = false);
+  }
+  return out;
+}
+function m_ventricularRuns(x, r, fs, thr = 0.75, minBeats = 3, maxRR = 0.6, minWidthRatio = 1.1, minInter = 0.3, chunkS = 60) {
+  const res = { runs: [], ditolak: [] }, N = x[0].length;
+  if (r.length < 4) return res;
+  const a = Math.floor(0.08 * fs), b = Math.floor(0.12 * fs), sh = Math.floor(0.04 * fs);
+  const ok = r.map(i => i - a - sh >= 0 && i + b + sh <= N), rk = r.filter((_, k) => ok[k]);
+  if (rk.length < 4) return res;
+  const seg = (i, lo, hi) => { const o = []; for (let t = i + lo; t < i + hi; t++) { const row = new Float64Array(12); for (let l = 0; l < 12; l++) row[l] = x[l][t]; o.push(row); } return o; };
+  const core = rk.map(i => seg(i, -a, b)), U = core.map(m_unit), L = a + b;
+  const nb = rk.length, sel = nb <= 800 ? [...Array(nb).keys()] : Array.from({ length: 800 }, (_, k) => k === 799 ? nb - 1 : Math.floor(k * ((nb - 1) / 799)));
+  const cl = m_clusters(sel.map(k => U[k]), 0.9, 0.03);
+  let wSin;
+  if (cl.length) { const w = cl.map(c => m_qrsWidth(m_medTpl(c.map(j => core[sel[j]])))); wSin = Math.min(...cl.map((c, k) => c.length >= 0.4 * cl[0].length ? w[k] : Infinity)); }
+  else wSin = m_qrsWidth(m_medTpl(core));
+  const wMax = wSin * minWidthRatio + 1;
+  res.lebar_sinus_ms = Math.round(wSin / fs * 1000);
+  const step = Math.floor(chunkS * fs), last = rk[rk.length - 1], edges = [];
+  if (last > 1.5 * chunkS * fs) { for (let e = step; e <= last; e += step) edges.push(e); edges.pop(); }
+  const parts = []; let p0 = 0;
+  for (const e of edges) { let p1 = p0; while (p1 < nb && rk[p1] < e) p1++; parts.push([...Array(p1 - p0).keys()].map(q => q + p0)); p0 = p1; }
+  parts.push([...Array(nb - p0).keys()].map(q => q + p0));
+  const Tp = parts.map(idx => {
+    const tp = []; if (idx.length < 3) return tp;
+    for (const c of m_clusters(idx.map(k => U[k]), 0.9, 0.1)) { const t = m_medTpl(c.map(j => core[idx[j]])); if (m_qrsWidth(t) <= wMax) tp.push(m_unit(t)); }
+    return tp;
+  });
+  for (let i = 0; i < Tp.length; i++) if (!Tp[i].length) {
+    let bj = -1; for (let d = 1; d < Tp.length && bj < 0; d++) { if (i - d >= 0 && Tp[i - d].length) bj = i - d; else if (i + d < Tp.length && Tp[i + d].length) bj = i + d; }
+    Tp[i] = bj >= 0 ? Tp[bj] : [m_unit(m_medTpl(core))];
+  }
+  const dstep = Math.max(1, Math.round(fs / 250)), shifts = [];
+  for (let d = 0; d <= 2 * sh; d += dstep) shifts.push(rk.map(i => m_unit(seg(i, -a - sh + d, -a - sh + d + L))));
+  const bestC = new Float64Array(nb).fill(-1);
+  parts.forEach((idx, pi) => { for (const t of Tp[pi]) for (const S of shifts) for (const k of idx) bestC[k] = Math.max(bestC[k], m_dot(S[k], t)); });
+  const corr = new Array(r.length).fill(NaN), pos = []; let q = 0;
+  r.forEach((_, k) => { pos.push(ok[k] ? q : -1); if (ok[k]) corr[k] = bestC[q++]; });
+  const rr = m_diff(r).map(v => v / fs), low = corr.map(c => (Number.isNaN(c) ? 1 : c) < thr);
+  let k = 0;
+  while (k < r.length) {
+    if (!low[k]) { k++; continue; }
+    let j = k; while (j + 1 < r.length && low[j + 1] && rr[j] < maxRR) j++;
+    const n = j - k + 1;
+    if (n >= minBeats) {
+      const rate = 60 / m_mean(rr.subarray(k, j)), rb = [];
+      for (let i = k; i <= j; i++) if (ok[i]) rb.push(pos[i]);
+      const inter = rb.length > 1 ? m_median(rb.slice(0, -1).map((u, i) => Math.max(...shifts.map(S => m_dot(S[rb[i + 1]], U[u]))))) : 0;
+      const wr = rb.length ? m_qrsWidth(m_medTpl(rb.map(i => core[i]))) / Math.max(1, wSin) : 0;
+      const cs = Float64Array.from(corr.slice(k, j + 1)).filter(c => !Number.isNaN(c));
+      const run = { mulai_s: Math.round(r[k] / fs * 100) / 100, denyut: n, frekuensi: Math.round(rate), korelasi_median: Math.round(m_median(cs) * 100) / 100,
+        korelasi_antar_denyut: Math.round(inter * 100) / 100, rasio_lebar: Math.round(wr * 100) / 100 };
+      (wr >= minWidthRatio && inter >= minInter ? res.runs : res.ditolak).push(run);
+    }
+    k = j + 1;
+  }
+  return res;
+}
 function ecgMeasure(sig) {           // sig: 12 array (mV, 100 Hz)
   const fs = 100, N = sig[0].length, out = { temuan: [], peringatan: [] }, dur = N / fs;
   const add = (kode, nama, dasar) => out.temuan.push({ kode, nama, dasar });
@@ -150,8 +234,8 @@ function ecgMeasure(sig) {           // sig: 12 array (mV, 100 Hz)
     if (prem[k] && c < 0.7) { pvc++; kinds.push('V'); } else if (c < 0.4 && r.length > 3) { pvc++; kinds.push('V'); }
     else if (sudden[k] && c >= 0.9) { pac++; kinds.push('S'); } else kinds.push('N'); });
   out.denyut_prematur = { pvc, pac };
-  let run = 0, best_run = 0;
-  idx.forEach((i, j) => { const kk = rpos.get(i), fast = kk > 0 && rr[kk - 1] < 0.6; run = (corr[j] < 0.7 && fast) ? run + 1 : 0; best_run = Math.max(best_run, run); });
+  const vr = m_ventricularRuns(x, r, fs); out.run_ventrikel = vr.runs.slice(0, 20);
+  const best_run = vr.runs.reduce((m, v) => Math.max(m, v.denyut), 0);
   out.run_ventrikel_terpanjang = best_run;
   // QT
   const after80 = l => { let m = 0; for (let t = off + Math.floor(0.08 * fs); t < L; t++) m = Math.max(m, Math.abs(T[l][t])); return m; };
@@ -241,7 +325,11 @@ function ecgMeasure(sig) {           // sig: 12 array (mV, 100 Hz)
   if (sok >= 3.5 || cornell > 2.8) add('LVH-V', 'Kriteria voltase LVH', `Sokolow-Lyon ${sok.toFixed(1)} mV (≥ 3,5) / Cornell ${cornell.toFixed(1)} mV (> 2,8)`);
   if (pvc) { const pat = kinds.join(''), big = pat.includes('NVNVNV') || pat.includes('VNVNVN');
     add('PVC', `Kontraksi ventrikel prematur (${pvc}× dalam ${m_r0(dur)} s)` + (big ? ' — pola bigemini' : ''), 'denyut prematur dengan morfologi berbeda'); }
-  if (best_run >= 3) add('NSVT?', `${best_run} denyut berbeda-morfologi berturut-turut > 100/menit (curigai VT non-sustained)`, 'run denyut ektopik cepat');
+  if (best_run >= 3) {
+    const lr = vr.runs.reduce((m, v) => v.denyut > m.denyut ? v : m), jenis = (lr.denyut - 1) * 60 / lr.frekuensi >= 30 ? 'sustained' : 'non-sustained';
+    add('NSVT?', `${best_run} denyut berbeda-morfologi berturut-turut > 100/menit (curigai VT ${jenis})`,
+      `${vr.runs.length} run; QRS lebih lebar dan berbeda dari template sinus pasien (korelasi < 0,75); terpanjang mulai detik ${m_r0(lr.mulai_s)}, ${lr.frekuensi}/menit`);
+  }
   if (pac) add('PAC', `Kontraksi atrium prematur (${pac}× dalam ${m_r0(dur)} s)`, 'denyut prematur dengan morfologi QRS sama');
   if (!wide) {
     for (const [g, ls] of Object.entries(M_GROUPS)) {
