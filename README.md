@@ -35,6 +35,13 @@ Tekan `Ctrl+C` untuk menghentikan server; ringkasan sesi (jumlah permintaan, med
 13:23:15 INFO  PREDIKSI I03_MI-akut_ST-elevasi-PVCs_257Hz.csv | 257→100 Hz (diubah di browser), 300.0 s, 30 jendela, 2542 KB | baca 1 · parse 52 · pra-proses 6 · inferensi 65 · total 123 ms (2438× realtime) | Abnormal: Infark miokard (92%), …
 ```
 
+**Saliency & kaliper (alat belajar).** Di atas kertas EKG ada dua tombol:
+
+- **Saliency** (butuh server lokal, `POST /api/saliency`): menyorot sadapan dan bagian sinyal yang paling mendorong satu label, default prediksi teratas; label lain bisa dipilih dari daftar. Metode: Grad-CAM pada blok residual terakhir × SmoothGrad gradien×input per sadapan, untuk jendela 10 detik yang ditampilkan. Persentase di samping nama sadapan = bagian kontribusi sadapan itu.
+- **Kaliper**: seret di kertas EKG untuk mengukur interval (ms, dan frekuensi bila setara RR) serta amplitudo (mV). Tiap pengukuran dibandingkan dengan PR/QRS/QT/RR otomatis yang paling dekat. Esc menghapus kaliper terakhir.
+
+![Saliency dan kaliper](docs/web/saliency_kaliper.png)
+
 **Statistik performa di web.** Panel *Performa* menampilkan total waktu, waktu inferensi, waktu per jendela 10 detik, kecepatan (× realtime), pembagian waktu per tahap (baca CSV, resampling, kirim data, pra-proses, inferensi, gambar EKG), riwayat sesi, median/p95, dan info sistem server (`GET /api/stats`).
 
 ## Cakupan diagnosis (8 kategori)
@@ -111,7 +118,11 @@ Ambang dipilih pada INCART yang sama (belum ada set uji VT terpisah). Reproduksi
 
 `tools/digitize.py` mengubah gambar EKG cetak (format 3×4 + strip ritme) menjadi sinyal, dan `tools/build_csv.py` menyusunnya menjadi CSV. Contoh: EKG *"Left ventricular and left atrial hypertrophy"* dari [ECG Library](http://www.ecglibrary.com/lvhlah.html) (pria 83 tahun, stenosis aorta).
 
-1. Skala dibaca dari pulsa kalibrasi: 1 mV = 31 px; 0,2 s = 15 px → 25 mm/s.
+1. Tata letak dideteksi otomatis (tanpa mengubah konstanta):
+   - **Grid**: piksel berwarna (merah/merah muda) dipisahkan dari jejak hitam, lalu FFT 1D dari proyeksi grid memberi jarak kotak (px/mm) → px/detik = px/mm × 25 mm/s.
+   - **Pulsa kalibrasi** (persegi 1 mV × 0,2 s) di tiap baris: tinggi = px/mV, kaki pulsa = garis dasar baris, sisi kanan = t = 0.
+   - **Kolom**: 4 × 2,5 s dari awal jejak. Gambar tanpa grid (seperti contoh ini) memakai garis pemisah antar-kolom, lalu panjang strip ritme 10 s, lalu lebar pulsa.
+   - Pada contoh: 1 mV = 31 px, 74,4 px/s (25 mm/s), sama dengan konstanta yang dulu disetel manual (selisih ≤ 1 px).
 2. Jejak tiap baris ditelusuri per kolom piksel dari garis dasarnya; garis pemisah antar-kolom dibuang.
 3. Karena tiap sadapan hanya tercetak 2,5 s, sisa 10 s diisi median beat sadapan itu pada waktu detak dari strip ritme V1.
 
@@ -120,12 +131,12 @@ Ambang dipilih pada INCART yang sama (belum ada set uji VT terpisah). Reproduksi
 Hasil (`contoh/digitasi/lvhlah_12sadapan_10s_100Hz.csv`): irama sinus 63/menit, **LVH p = 0,61** (sesuai sumber), plus perubahan ST non-spesifik. Pembesaran atrium kiri dari sumber **tidak** terdeteksi; kemungkinan karena resolusi gambar rendah (±3 px/mm).
 
 ```bash
-python tools/digitize.py gambar.gif rows.npy
+python tools/digitize.py gambar.png rows.npy --overlay cek.png
 python tools/build_csv.py rows.npy mentah.csv siap_model.csv
 python3 main.py siap_model.csv
 ```
 
-Konstanta skala, garis dasar, dan posisi kolom di `digitize.py` disetel untuk gambar contoh; gambar lain perlu penyesuaian.
+`digitize.py` mencetak parameter yang terdeteksi (px/mm, px/mV, px/s, awal jejak, garis dasar) dan sumbernya; selalu periksa `cek.png` (jejak merah, garis dasar biru, batas kolom hijau). Bila kertas bukan 25 mm/s atau 10 mm/mV, pakai `--speed` / `--gain`; tiap nilai juga bisa ditimpa manual (`--px-mv`, `--px-s`, `--x0`, `--base`). Batasan: gambar harus lurus (tidak miring/terlipat) dan jejak lebih gelap dari grid; grid hitam/abu-abu tidak dipisahkan dari jejak. Uji: `python -m pytest tests/test_digitize.py` (EKG sintetis 3–8 px/mm, dengan dan tanpa grid).
 
 ## Hasil model 5 kelas (data uji, fold 10, n = 2.158 EKG)
 
@@ -228,6 +239,7 @@ Contoh input siap pakai ada di `contoh/` (EKG dari set uji PTB-XL: normal, MI, S
 src/        preprocessing, pelatihan, evaluasi, prediksi (predict.py), pengukuran (measure.py), laporan 8 kategori (report.py)
 contoh/     contoh input CSV (PTB-XL) + digitasi/ (EKG hasil digitalisasi gambar)
 tools/      digitalisasi EKG dari gambar (digitize.py, build_csv.py); validasi interval (eval_intervals.py) dan run VT (eval_vt_incart.py)
+tests/      uji otomatis (test_digitize.py: digitalisasi EKG sintetis)
 docs/       makalah lengkap (PDF) + dokumentasi pelatihan (TRAINING.md)
 web/        versi browser (index.html, mandiri) + sumber JS: engine.js (model), measure.js (pengukuran), report.js (laporan)
 notebook/   notebook lengkap siap-Colab (penjelasan Bahasa Indonesia)
