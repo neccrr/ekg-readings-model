@@ -24,6 +24,7 @@ CLASSES = ['NORM', 'MI', 'STTC', 'CD', 'HYP']
 NAMA = {'NORM': 'EKG normal', 'MI': 'Infark miokard', 'STTC': 'Perubahan segmen ST / gelombang T',
         'CD': 'Gangguan konduksi', 'HYP': 'Hipertrofi'}
 FS_MODEL, N_SAMPLES = 100, 1000
+FS_MEASURE_MAX = 500  # pengukuran interval memakai sinyal asli (maks 500 Hz) sebelum diturunkan ke 100 Hz
 
 # Arsitektur sama dengan train_dl.py (disalin agar predict.py tidak perlu memuat dataset)
 import torch.nn as nn
@@ -87,6 +88,18 @@ def windows(sig, fs):
     return sig, np.stack([sig[s:s + N_SAMPLES] for s in starts])
 
 
+def measure_input(sig, fs, sig100):
+    """Sinyal untuk pengukuran berbasis aturan. Model tetap 100 Hz, tetapi interval (PR, QRS, QT) dan deteksi run VT
+    jauh lebih akurat pada frekuensi asli: > 500 Hz diturunkan ke 500 Hz, 100–500 Hz dipakai apa adanya."""
+    if fs is None or fs <= FS_MODEL + 1e-6:
+        return sig100, FS_MODEL
+    sig = np.nan_to_num(np.asarray(sig, dtype=np.float32))
+    if fs > FS_MEASURE_MAX:
+        fr = Fraction(FS_MEASURE_MAX, int(round(fs))).limit_denominator(10000)
+        return resample_poly(sig, fr.numerator, fr.denominator, axis=0), float(FS_MEASURE_MAX)
+    return sig, float(fs)
+
+
 def load_model():
     """Muat bobot, normalisasi, dan ambang sekali saja.
     Bila model/resnet1d_full.pt ada, dipakai model lengkap (5 superclass + kode SCP rinci)."""
@@ -137,7 +150,9 @@ def predict_signal(sig, fs, M, laporan=True):
            '_sig100': sig100}
     if laporan:
         t3 = time.perf_counter()
-        meas = measure(sig100, FS_MODEL)
+        sig_m, fs_m = measure_input(sig, fs, sig100)
+        meas = measure(sig_m, fs_m)
+        meas['fs_pengukuran'] = round(float(fs_m), 1)
         mo = {r['kode']: (r['probabilitas'], r['ambang']) for r in res}
         mo.update({r['kode']: (r['probabilitas'], r['ambang']) for r in kode})
         out['pengukuran'] = meas
@@ -186,7 +201,7 @@ def main(argv=None):
     m = out.get('pengukuran') or {}
     if m:
         iv = m.get('interval_ms') or {}
-        print(f"\nPengukuran: {m.get('irama')} · {m.get('frekuensi_jantung', '—')}/menit · PR {iv.get('PR') or '—'} · QRS {iv.get('QRS') or '—'} · "
+        print(f"\nPengukuran ({m.get('fs_pengukuran', FS_MODEL):g} Hz): {m.get('irama')} · {m.get('frekuensi_jantung', '—')}/menit · PR {iv.get('PR') or '—'} · QRS {iv.get('QRS') or '—'} · "
               f"QT/QTc {iv.get('QT') or '—'}/{iv.get('QTc_Bazett') or '—'} ms · aksis {m.get('aksis_derajat', '—')}°")
         for w in m.get('peringatan', []):
             print('  ! ' + w)
