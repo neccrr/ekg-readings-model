@@ -35,6 +35,13 @@ Tekan `Ctrl+C` untuk menghentikan server; ringkasan sesi (jumlah permintaan, med
 13:23:15 INFO  PREDIKSI I03_MI-akut_ST-elevasi-PVCs_257Hz.csv | 257→100 Hz (diubah di browser), 300.0 s, 30 jendela, 2542 KB | baca 1 · parse 52 · pra-proses 6 · inferensi 65 · total 123 ms (2438× realtime) | Abnormal: Infark miokard (92%), …
 ```
 
+**Saliency & kaliper (alat belajar).** Di atas kertas EKG ada dua tombol:
+
+- **Saliency** (butuh server lokal, `POST /api/saliency`): menyorot sadapan dan bagian sinyal yang paling mendorong satu label, default prediksi teratas; label lain bisa dipilih dari daftar. Metode: Grad-CAM pada blok residual terakhir × SmoothGrad gradien×input per sadapan, untuk jendela 10 detik yang ditampilkan. Persentase di samping nama sadapan = bagian kontribusi sadapan itu.
+- **Kaliper**: seret di kertas EKG untuk mengukur interval (ms, dan frekuensi bila setara RR) serta amplitudo (mV). Tiap pengukuran dibandingkan dengan PR/QRS/QT/RR otomatis yang paling dekat. Esc menghapus kaliper terakhir.
+
+![Saliency dan kaliper](docs/web/saliency_kaliper.png)
+
 **Statistik performa di web.** Panel *Performa* menampilkan total waktu, waktu inferensi, waktu per jendela 10 detik, kecepatan (× realtime), pembagian waktu per tahap (baca CSV, resampling, kirim data, pra-proses, inferensi, gambar EKG), riwayat sesi, median/p95, dan info sistem server (`GET /api/stats`).
 
 ## Cakupan diagnosis (8 kategori)
