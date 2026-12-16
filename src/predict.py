@@ -109,16 +109,21 @@ def load_model():
         m = ResNet1D(n_out=len(meta['labels'])); m.load_state_dict(torch.load(full[0], map_location='cpu'))
         labels, thr = meta['labels'], meta['thr']
         auc = {r['label']: r['auc'] for r in meta.get('metrics', []) if r.get('auc')}
+        holter = meta.get('holter', {}).get('thr', {})
     else:
         m = ResNet1D(); m.load_state_dict(torch.load(os.path.join(ROOT, 'model', 'resnet1d_best.pt'), map_location='cpu'))
         labels, thr = CLASSES, json.load(open(os.path.join(ROOT, 'model', 'thresholds.json')))
-        auc = {}
+        auc, holter = {}, {}
     m.eval()
-    return {'model': m, 'norm': np.load(os.path.join(ROOT, 'model', 'norm.npz')), 'labels': labels, 'thr': thr, 'auc': auc}
+    return {'model': m, 'norm': np.load(os.path.join(ROOT, 'model', 'norm.npz')), 'labels': labels, 'thr': thr, 'auc': auc,
+            'thr_holter': holter}
 
 
-def predict_signal(sig, fs, M, laporan=True):
-    """sig: array [N, 12] dalam mV (urutan I..V6), fs dalam Hz. Kembalikan dict hasil."""
+def predict_signal(sig, fs, M, laporan=True, holter=False):
+    """sig: array [N, 12] dalam mV (urutan I..V6), fs dalam Hz. Kembalikan dict hasil.
+    holter=True: rekaman Holter / elektroda Mason–Likar. Ambang kode yang bergantung voltase (hipertrofi)
+    dinaikkan ke titik kerja spesifisitas tinggi (model/labels.json, kunci "holter"), karena elektroda
+    ekstremitas di torso memperbesar amplitudo QRS dan memicu positif palsu LVH."""
     import time
     from measure import measure
     from report import build, NAMA_KODE
@@ -130,7 +135,7 @@ def predict_signal(sig, fs, M, laporan=True):
     with torch.no_grad():
         p = torch.sigmoid(M['model'](torch.from_numpy(x))).numpy().mean(0)
     t2 = time.perf_counter()
-    thr = M['thr']
+    thr = dict(M['thr'], **(M.get('thr_holter') or {})) if holter else M['thr']
     sup = M['labels'][:5]  # 5 superclass selalu di depan
     res = [{'kode': c, 'diagnosis': NAMA[c], 'probabilitas': round(float(p[k]), 4),
             'ambang': round(thr[c] if isinstance(thr, dict) and c in thr and not isinstance(thr[c], list) else thr[c], 4),
@@ -144,7 +149,7 @@ def predict_signal(sig, fs, M, laporan=True):
         kesimpulan = f"Kemungkinan EKG normal ({res[0]['probabilitas']:.0%})"
     else:
         kesimpulan = 'Tidak meyakinkan: tidak ada kelas yang melewati ambang'
-    out = {'kesimpulan': kesimpulan, 'durasi_detik': len(sig100) / FS_MODEL, 'jumlah_jendela': len(W),
+    out = {'kesimpulan': kesimpulan, 'durasi_detik': len(sig100) / FS_MODEL, 'jumlah_jendela': len(W), 'mode_holter': bool(holter),
            'hasil': res, 'kode': kode,
            'timing': {'preprocess_ms': round((t1 - t0) * 1000, 2), 'inference_ms': round((t2 - t1) * 1000, 2)},
            '_sig100': sig100}
@@ -178,13 +183,14 @@ def main(argv=None):
     ap.add_argument('--fs', type=float, help='frekuensi sampling (Hz) untuk CSV; default 100')
     ap.add_argument('--plot', help='simpan gambar EKG + hasil ke file PNG ini')
     ap.add_argument('--json', action='store_true', help='keluaran JSON')
+    ap.add_argument('--holter', action='store_true', help='rekaman Holter / Mason–Likar: ambang voltase (hipertrofi) dinaikkan')
     a = ap.parse_args(argv)
 
     if not (os.path.exists(a.input) or os.path.exists(a.input + '.hea')):
         sys.exit(f'File tidak ditemukan: {a.input}')
     try:
         sig, fs = load_signal(a.input, a.fs)
-        out = predict_signal(sig, fs, load_model())
+        out = predict_signal(sig, fs, load_model(), holter=a.holter)
     except ValueError as e:
         sys.exit(str(e))
     sig100, W, res, kesimpulan = out['_sig100'], range(out['jumlah_jendela']), out['hasil'], out['kesimpulan']

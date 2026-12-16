@@ -48,7 +48,7 @@ Tekan `Ctrl+C` untuk menghentikan server; ringkasan sesi (jumlah permintaan, med
 
 Setiap EKG menghasilkan **laporan 8 kategori** (di web, terminal, dan API) yang menggabungkan dua sumber:
 
-- **Model** (`model/resnet1d_full.pt`): 1D ResNet multi-tugas yang mengeluarkan 5 superclass + **53 kode SCP-ECG** PTB-XL (semua kode dengan ≥ 50 contoh). Macro AUC uji: superclass 0,926, kode rinci 0,920. Ambang per kode = F1 maksimum di set validasi, minimal 0,10.
+- **Model** (`model/resnet1d_full.pt`): 1D ResNet multi-tugas yang mengeluarkan 5 superclass + **53 kode SCP-ECG** PTB-XL (semua kode dengan ≥ 50 contoh). Macro AUC uji: superclass 0,928, kode rinci 0,921. Probabilitas dikalibrasi dengan *temperature scaling* di set validasi (fold 9). Ambang per kode = F1 maksimum di set validasi, minimal 0,10; kode jarang berisiko tinggi (QT panjang, efek elektrolit/digitalis, cedera subendokardial, aneurisma, WPW, MI inferoposterolateral) memakai F2 maksimum (recall diberi bobot lebih) dengan syarat spesifisitas validasi ≥ 98,5%.
 - **Pengukuran berbasis aturan** (`src/measure.py`, versi JS di `web/`): frekuensi jantung, irama, PR, QRS, QT/QTc, aksis, voltase, deviasi ST, PVC/PAC, kualitas sinyal, plus heuristik untuk pola yang **tidak ada di PTB-XL** (VF, asistol, takikardia kompleks lebar, run VT, blok AV derajat 2/3, flutter, irama junctional/idioventrikular). Model tetap memakai sinyal 100 Hz, tetapi pengukuran memakai **sinyal asli hingga 500 Hz** (input > 500 Hz diturunkan ke 500 Hz) sebelum diturunkan, sehingga interval jauh lebih dekat ke pengukuran mesin EKG klinis (lihat tabel di bawah).
 
 | Kategori | Dari model (AUC uji) | Dari pengukuran / heuristik | Belum didukung |
@@ -93,7 +93,7 @@ Ambang dipilih pada INCART yang sama (belum ada set uji VT terpisah). Reproduksi
 
 **Keterbatasan yang diketahui:**
 - Deteksi run VT butuh denyut sinus di rekaman yang sama sebagai pembanding. Potongan pendek yang seluruhnya VT (tanpa denyut sinus) hanya tertangkap aturan takikardia kompleks lebar (QRS ≥ 120 ms), yang pada VT I30 tetap gagal karena QRS-nya terukur ±110 ms. Run VT polimorfik dapat terlewat karena syarat monomorfik.
-- Kode jarang (QT panjang, efek elektrolit, voltase tinggi) hampir tidak pernah positif setelah ambang minimum 0,10. Jadi QT panjang praktis hanya terdeteksi dari pengukuran QTc.
+- Kode jarang tetap lemah meski ambangnya F2: di set uji, QT panjang dari model hanya 2/11 (PPV 0,06) dan efek elektrolit 0/9. QT panjang tetap terutama terdeteksi dari pengukuran QTc.
 - Interval diukur dari median beat. Pada input 100 Hz (resolusi 10 ms) selisihnya besar (lihat tabel); unggah sinyal asli (250–500 Hz) agar diukur pada resolusi tinggi. Rujukan validasi adalah algoritme 12SL, bukan pembacaan manual kardiolog. Mode JavaScript di browser (tanpa server lokal) selalu mengukur pada 100 Hz.
 - PPV pengukuran ST/T, PVC, dan voltase LVH rendah dibanding label kardiolog. Karena itu temuan tersebut di laporan diambil dari model, bukan dari aturan.
 
@@ -111,6 +111,16 @@ Ambang dipilih pada INCART yang sama (belum ada set uji VT terpisah). Reproduksi
 | Blok AV derajat 2 Mobitz I | I09 | 0/1 (dibaca fibrilasi atrium) |
 
 "Hipertrofi ventrikel" juga muncul pada 7 dari 15 rekaman tanpa LVH. Penyebab yang mungkin adalah *domain shift* dari elektroda Holter (Mason–Likar) dibanding EKG istirahat PTB-XL.
+
+**Mode Holter / Mason–Likar.** Centang *Rekaman Holter / elektroda Mason–Likar* di web, tambahkan `--holter` di terminal, atau `?holter=1` di API. Ambang kode yang bergantung voltase (HYP, LVH, VCLVH, HVOLT, RVH) dinaikkan ke titik spesifisitas 99% di set validasi PTB-XL. Uji ulang dengan `tools/eval_incart.py` (rekaman pertama tiap pasien INCART: 32 pasien, 4 dengan LVH menurut sumber, 5 menit pertama; rincian di `hasil/incart_lvh.json`):
+
+| | LVH terdeteksi | Hipertrofi pada pasien non-LVH |
+|---|---|---|
+| Model sebelumnya, mode biasa | 4/4 | 16/28 |
+| Model sekarang, mode biasa | 4/4 | 3/28 |
+| Model sekarang, **mode Holter** | 3/4 | **0/28** |
+
+Sebagian besar positif palsu lama datang dari superclass HYP, yang dulu dipakai sebagai cadangan butir "Hipertrofi ventrikel" dengan ambang Youden rendah (spesifisitas 0,79 di PTB-XL). Butir itu sekarang hanya memakai kode LVH, RVH, VCLVH, dan HVOLT. Di set uji PTB-XL (251 EKG dengan kode hipertrofi ventrikel), sensitivitas butir ini turun 0,88 → 0,68, sedangkan spesifisitas naik 0,79 → 0,94 dan PPV 0,36 → 0,60. Model sekarang juga dilatih dengan jitter gain sadapan (terutama sadapan ekstremitas), yang sedikit memperlebar jarak probabilitas LVH antara pasien LVH dan non-LVH di INCART.
 
 **VF (CU Ventricular Tachyarrhythmia DB):** 3/3 segmen VF terdeteksi, dan tidak ada positif palsu pada 2.158 EKG uji PTB-XL. Daya 3–8 Hz pada VF 0,79–0,91, sedangkan pada PTB-XL maksimal 0,62.
 
@@ -193,7 +203,8 @@ python src/train_ml.py   # baseline ML klasik
 python src/train_dl.py   # CNN (±30 menit di CPU 2 core, beberapa menit di GPU)
 python src/evaluate.py   # grafik & metrik -> hasil/
 python src/train_full.py      # model 58 label (±25 menit di CPU)
-python src/finalize_full.py   # ambang minimum 0,10 + metrik -> model/labels.json
+python src/finalize_full.py   # kalibrasi suhu + ambang (F1/F2/Holter) + metrik -> model/labels.json
+python tools/export_web.py     # salin bobot & ambang ke web/index.html
 ```
 
 Bobot model terlatih tersedia di `model/resnet1d_best.pt` (normalisasi per sadapan di `model/norm.npz`).

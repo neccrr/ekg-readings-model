@@ -6,7 +6,7 @@ Dokumen ini menjelaskan cara kedua model di repo ini dilatih dari dataset PTB-XL
 |---|---|---|---|
 | Baseline ML klasik | — (tidak disimpan) | 5 superclass | 0,887 |
 | 1D ResNet 5 kelas | `model/resnet1d_best.pt` | 5 superclass | 0,927 |
-| 1D ResNet 58 label | `model/resnet1d_full.pt` + `model/labels.json` | 5 superclass + 53 kode SCP | 0,926 (superclass) · 0,920 (kode) |
+| 1D ResNet 58 label | `model/resnet1d_full.pt` + `model/labels.json` | 5 superclass + 53 kode SCP | 0,928 (superclass) · 0,921 (kode) |
 
 ## 1. Dataset: PTB-XL v1.0.3
 
@@ -84,7 +84,20 @@ Loss: binary cross-entropy dirata-rata atas semua label (`BCEWithLogitsLoss`).
 | Checkpoint | AUC makro validasi tertinggi (epoch 16) | AUC superclass + kode tertinggi (epoch 12) |
 | Perangkat · waktu | CPU 2 thread · ±85 s/epoch | CPU 2 thread · ±95 s/epoch |
 
-Augmentasi (acak per batch): skala amplitudo × N(1; 0,1), derau Gauss σ = 0,02 (satuan ternormalisasi), geser waktu melingkar ±50 sampel (±0,5 s).
+Augmentasi (acak per batch): derau Gauss σ = 0,02 (satuan ternormalisasi), geser waktu melingkar ±50 sampel (±0,5 s), ditambah perubahan amplitudo:
+
+- model 5 kelas: skala amplitudo global × N(1; 0,1);
+- model 58 label (`--aug limb`, bawaan sejak Desember 2026): skala global × exp(N(0; 0,05)) dan gain per sadapan × exp(N(0; σ)), σ = 0,20 untuk sadapan ekstremitas dan 0,05 untuk prekordial. Elektroda Holter Mason–Likar memindahkan elektroda ekstremitas ke torso, sedangkan posisi prekordial tetap, jadi voltase prekordial (Sokolow-Lyon) tetap informatif.
+
+Pembanding pada fold 10 (seed 0, resep lain sama; `--aug base` menghasilkan ulang model lama bit demi bit):
+
+| Augmentasi | AUC superclass | AUC kode | AUC HYP | AUC LVH | Hipertrofi pada non-LVH INCART (mode biasa) |
+|---|---|---|---|---|---|
+| `base` (lama) | 0,926 | 0,920 | 0,891 | 0,942 | 16/28 |
+| `gain` (skala global σ 0,20 + semua sadapan σ 0,15) | 0,923 | 0,918 | 0,877 | 0,932 | 17/28 |
+| `limb` (dipakai) | 0,928 | 0,921 | 0,901 | 0,947 | 18/28 |
+
+Skala global yang lebar (`gain`) merugikan kode voltase karena kriteria LVH memang bergantung voltase absolut. Tidak ada varian yang mengurangi positif palsu Holter pada ambang biasa (kolom terakhir dihitung saat butir "Hipertrofi ventrikel" masih memakai superclass HYP sebagai cadangan). Positif palsu itu dikurangi dengan membuang cadangan HYP dari laporan (3/28) dan dengan mode Holter (0/28, §7).
 
 ### Label model 58 label
 
@@ -104,7 +117,11 @@ Data mentahnya: `hasil/res_dl.json` (5 kelas) dan `hasil/full_res.json` (58 labe
 - **AUC ROC** per label dan macro AUC pada fold 10. AUC tidak dipengaruhi prevalensi.
 - **Ambang** dipilih di fold 9:
   - superclass → indeks Youden (sensitivitas + spesifisitas − 1 maksimum);
-  - kode rinci → F1 maksimum, **minimal 0,10** (`src/finalize_full.py`). Tanpa batas ini, kode jarang mendapat ambang 0,02–0,04 dan memicu positif palsu.
+  - kode rinci → F1 maksimum, **minimal 0,10** (`src/finalize_full.py`). Tanpa batas ini, kode jarang mendapat ambang 0,02–0,04 dan memicu positif palsu;
+  - kode jarang berisiko tinggi (`LNGQT`, `EL`, `DIG`, `INJAS`, `INJAL`, `WPW`, `ANEUR`, `IPLMI`) → F2 maksimum (recall berbobot 2× presisi), dengan syarat spesifisitas fold 9 ≥ 98,5%, tanpa batas 0,10;
+  - mode Holter / Mason–Likar → kode voltase (`HYP`, `LVH`, `VCLVH`, `HVOLT`, `RVH`) memakai ambang dengan spesifisitas fold 9 ≥ 99% (`labels.json`, kunci `holter`).
+- **Kalibrasi suhu** (sebelum ambang dipilih): logit tiap label dibagi suhu T yang meminimalkan BCE di fold 9. Label dengan ≥ 30 positif di fold 9 mendapat T sendiri; label lebih jarang berbagi satu T. T dilebur ke lapisan Linear terakhir, jadi `resnet1d_full.pt` dan versi web langsung mengeluarkan probabilitas terkalibrasi; bobot mentahnya `model/resnet1d_full_raw.pt` (tidak disimpan di repo). ECE rerata per label di fold 10: 0,0111 → 0,0080; HYP 0,025 → 0,014; LVH 0,022 → 0,007.
+- Kurva di §6 berasal dari pelatihan sebelumnya (`--aug base`); riwayat pelatihan model sekarang ada di `hasil/full_res.json`.
 - Sensitivitas, spesifisitas, dan PPV di fold 10 dengan ambang tersebut ada di `model/labels.json` (kunci `metrics`).
 - **Saliency:** gradien probabilitas terhadap masukan (`src/evaluate.py`, `hasil/contoh_mi_saliency.png`).
 
@@ -121,7 +138,9 @@ python src/train_ml.py        # baseline ML klasik → hasil/res_ml.json
 python src/train_dl.py        # 1D ResNet 5 kelas → model/resnet1d_best.pt, model/norm.npz (±30 menit CPU)
 python src/evaluate.py        # ROC, saliency, kurva → hasil/
 python src/train_full.py      # model 58 label → model/resnet1d_full.pt, hasil/full_res.json (±25 menit CPU)
-python src/finalize_full.py   # ambang minimum + metrik → model/labels.json
+python src/finalize_full.py   # kalibrasi suhu + ambang + metrik → model/resnet1d_full.pt, model/labels.json
+python tools/export_web.py    # bobot & ambang → web/index.html
+python tools/eval_incart.py data/incart [--holter]   # uji positif palsu hipertrofi pada Holter INCART
 ```
 
 Di Google Colab dengan GPU, gunakan `notebook/klasifikasi_ekg_ptbxl.ipynb` (model 5 kelas, beberapa menit).
