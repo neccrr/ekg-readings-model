@@ -174,12 +174,6 @@ function ecgMeasure(sig) {           // sig: 12 array (mV, 100 Hz)
   const hf = m_bp(sig, '35-45'), noisy = M_LEADS.filter((l, i) => m_std(hf[i]) / (sd[i] + 1e-6) > 0.5 && !flat.includes(l));
   out.kualitas = { sadapan_datar: flat, sadapan_bising: noisy };
   const x = m_bp(sig, '0.5-40'), amp = x.map(m_ptp);
-  if (m_median(amp) < 0.1) {
-    out.irama = 'Asistol / garis datar'; add('ASYST', 'Asistol (garis datar)', `amplitudo median ${m_median(amp).toFixed(2)} mV`);
-    out.dapat_dibaca = flat.length < 12; return out;
-  }
-  if (flat.length >= 4 || noisy.length >= 6) { out.dapat_dibaca = false; out.peringatan.push(`Kualitas sinyal buruk: ${flat.length} sadapan datar, ${noisy.length} sadapan bising — hasil tidak dapat diandalkan`); }
-  else { out.dapat_dibaca = true; if (flat.length) out.peringatan.push('Sadapan datar/terlepas: ' + flat.join(', ')); if (noisy.length) out.peringatan.push('Sadapan bising: ' + noisy.join(', ')); }
   // deteksi QRS
   const f = m_bp(x, '5-20'), e0 = new Float64Array(N);
   for (const ch of f) for (let t = 1; t < N; t++) e0[t] += Math.abs(ch[t] - ch[t - 1]);
@@ -192,10 +186,23 @@ function ecgMeasure(sig) {           // sig: 12 array (mV, 100 Hz)
     const lead = m_argmax(f.map(m_ptp)), h = Math.floor(0.06 * fs);
     r = [...new Set(pk.map(p => { const a = Math.max(0, p - h), b = Math.min(N, p + h); let k = a; for (let i = a; i < b; i++) if (Math.abs(f[lead][i]) > Math.abs(f[lead][k])) k = i; return k; }))].sort((u, v) => u - v);
   }
-  // VF
   const mix = new Float64Array(N); for (let t = 0; t < N; t++) mix[t] = (x[1][t] + x[6][t] + x[7][t] + x[8][t]) / 4;
   const W = m_welch(mix, fs, Math.min(N, 4 * fs));
   const band = m_bandsum(W, 3, 8) / (m_bandsum(W, 0.5, 40) + 1e-12);
+  // Asistol (sama dengan measure.py): garis datar, atau garis datar berderau tanpa kompleks QRS dan bukan VF halus
+  const amp95 = m_median(x.map(ch => { const md = m_median(ch); return m_pct(Array.from(ch, v => Math.abs(v - md)), 95); }));
+  const kompleks = m_findpeaks(e, 3 * (m_median(e) + 1e-12), Math.floor(0.25 * fs));
+  out.amplitudo_p95_mV = Math.round(amp95 * 1000) / 1000;
+  if (m_median(amp) < 0.1 || (amp95 < 0.1 && kompleks.length <= 1 && band < 0.7)) {
+    out.irama = 'Asistol / garis datar';
+    add('ASYST', 'Asistol (garis datar)', m_median(amp) < 0.1 ? `amplitudo median ${m_median(amp).toFixed(2)} mV`
+      : `amplitudo p95 ${amp95.toFixed(2)} mV, ${kompleks.length} kompleks QRS dalam ${Math.round(dur)} s`);
+    out.peringatan.push('Konfirmasi asistol: pastikan semua sadapan terpasang, naikkan gain, dan periksa di lebih dari satu sadapan (bedakan dengan sadapan lepas atau VF halus)');
+    out.dapat_dibaca = true; out.daya_3_8Hz = m_r2(band); return out;
+  }
+  if (flat.length >= 4 || noisy.length >= 6) { out.dapat_dibaca = false; out.peringatan.push(`Kualitas sinyal buruk: ${flat.length} sadapan datar, ${noisy.length} sadapan bising — hasil tidak dapat diandalkan`); }
+  else { out.dapat_dibaca = true; if (flat.length) out.peringatan.push('Sadapan datar/terlepas: ' + flat.join(', ')); if (noisy.length) out.peringatan.push('Sadapan bising: ' + noisy.join(', ')); }
+  // VF
   const rr = m_diff(r).map(v => v / fs);
   out.daya_3_8Hz = m_r2(band);
   if (band > 0.7) {

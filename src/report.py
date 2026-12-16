@@ -102,6 +102,8 @@ def build(model_out, meas, auc=None):
         rk['SR'] = {'kode': 'SR', 'nama': 'Irama sinus', 'dasar': 'gelombang P positif di II sebelum tiap QRS'}
     if not meas.get('dapat_dibaca', True):
         rk['UNREAD'] = {'kode': 'UNREAD', 'nama': 'Tidak dapat dibaca', 'dasar': '; '.join(meas.get('peringatan', []))}
+    # Pada asistol tidak ada kompleks yang bisa dibaca model: keluaran model untuk garis datar tidak bermakna
+    asistol = 'ASYST' in rk
     out = []
     for kat, items in KATALOG:
         rows = []
@@ -112,7 +114,7 @@ def build(model_out, meas, auc=None):
                 key = c.rstrip('*')
                 if c.endswith('*') and spesifik and nama != 'EKG normal':
                     continue
-                if key in model_out:
+                if key in model_out and not asistol:
                     p, thr = model_out[key]
                     if p >= thr:
                         hits.append(key); a = auc.get(key)

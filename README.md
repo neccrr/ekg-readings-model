@@ -6,6 +6,34 @@ Proyek pendamping makalah *"Pemanfaatan Machine Learning, Deep Learning, dan Lar
 
 > Model ini untuk pembelajaran, **bukan** alat diagnosis klinis.
 
+## Alur sistem
+
+```mermaid
+flowchart TD
+    subgraph IN["Masukan"]
+        CSV["CSV 12 sadapan (mV)<br/>header opsional, fs bebas"]
+        WFDB["Rekaman WFDB<br/>(.hea + .dat)"]
+        IMG["Gambar EKG kertas<br/>tools/digitize.py + build_csv.py"]
+    end
+    IMG --> CSV
+    CSV --> PARSE["Baca sinyal<br/>predict.parse_csv / load_signal"]
+    WFDB --> PARSE
+    PARSE --> RS["Resampling ke 100 Hz"]
+    RS --> WIN["Jendela 10 s (geser 5 s)<br/>buang offset DC, normalisasi per sadapan"]
+    RS --> MEAS["Pengukuran berbasis aturan<br/>src/measure.py: FJ, irama, PR, QRS, QT/QTc,<br/>aksis, ST, VF, asistol, blok AV"]
+    WIN --> NET["1D ResNet multi-tugas<br/>model/resnet1d_full.pt<br/>5 superclass + 53 kode SCP"]
+    NET --> AVG["Rata-rata probabilitas antar jendela<br/>+ ambang per label (model/labels.json)"]
+    AVG --> REP["Laporan 8 kategori<br/>src/report.py"]
+    MEAS --> REP
+    REP --> OUT["Kesimpulan + laporan"]
+    OUT --> TERM["Terminal<br/>python3 main.py file.csv"]
+    OUT --> API["API lokal<br/>POST /api/predict"]
+    API --> WEB["Web (web/index.html)"]
+    WEB -. "tanpa server: mesin JS<br/>bobot float16 tertanam" .-> NET
+```
+
+Saat dibuka lewat `python3 main.py`, halaman web mengirim sinyal ke `/api/predict` (PyTorch). Saat `web/index.html` dibuka langsung tanpa server, model yang sama dijalankan di browser dengan JavaScript (`web/engine.js`); `tests/test_parity.py` memastikan keduanya berselisih ≤ 0,001.
+
 ## Cara cepat: satu perintah
 
 ```bash
@@ -26,6 +54,8 @@ python3 main.py --port 9000 --no-browser   # port lain, tanpa membuka browser
 python3 main.py -v --log-file logs/server.log   # log rinci + simpan ke file
 curl --data-binary @file.csv "http://localhost:8000/api/predict?fs=257"   # API JSON
 ```
+
+CSV yang dikirim ke `/api/predict` diurai langsung di memori (tidak ditulis ke disk). `GET /api/stats` melaporkan file bobot yang benar-benar dimuat (`model_file`, `n_labels`).
 
 Tekan `Ctrl+C` untuk menghentikan server; ringkasan sesi (jumlah permintaan, median latensi, memori puncak) tercetak saat berhenti.
 
@@ -62,7 +92,7 @@ Setiap EKG menghasilkan **laporan 8 kategori** (di web, terminal, dan API) yang 
 | 7. Konduksi & aksis | RBBB (1.00), LBBB (1.00), LAFB (0.98), LPFB (0.91), WPW (0.81) | aksis < −30° / > +90° | — |
 | 8. Iskemia/infark/hipertrofi/QT | MI inferior (0.92), anteroseptal (0.97), iskemia (0.96), LVH (0.94), pembesaran atrium, QT panjang (0.85) | elevasi ST ≥ 2 sadapan bersebelahan, QTc > 490 / < 340 ms | — |
 
-**Validasi pengukuran** (2.158 EKG uji PTB-XL, dibandingkan label kardiolog): sinus takikardia sensitivitas 0,94/PPV 0,75; fibrilasi atrium 0,58/0,92; aksis kiri vs LAFB 0,80/0,58. Median EKG normal: PR 180, QRS 90, QTc 397 ms. VF terdeteksi 3/3 segmen CU Ventricular Tachyarrhythmia DB tanpa positif palsu di PTB-XL; asistol terdeteksi pada sinyal datar.
+**Validasi pengukuran** (2.158 EKG uji PTB-XL, dibandingkan label kardiolog): sinus takikardia sensitivitas 0,94/PPV 0,75; fibrilasi atrium 0,58/0,92; aksis kiri vs LAFB 0,80/0,58. Median EKG normal: PR 180, QRS 90, QTc 397 ms. VF terdeteksi 3/3 segmen CU Ventricular Tachyarrhythmia DB tanpa positif palsu di PTB-XL; Asistol dideteksi bila amplitudo sangat rendah (p95 < 0,1 mV) dan paling banyak satu kompleks QRS dalam rekaman, sehingga garis datar dengan derau dasar tetap terbaca: pada MIT-BIH Malignant Ventricular Arrhythmia DB terdeteksi 20 dari 73 jendela 10 detik berlabel asistol (3 dari 6 rekaman; aturan lama 0/73), dengan 2 positif palsu dari 652 jendela VF/VT beramplitudo kecil, dan 0 positif palsu pada 4.378 EKG PTB-XL fold 9–10 (`tools/eval_asistol.py`). Laporan asistol selalu disertai pengingat untuk memastikan sadapan terpasang dan gain benar, dan keluaran model untuk garis datar tidak dipakai.
 
 **Akurasi interval** (fold 10 PTB-XL, 2.198 EKG; rujukan: pengukuran global GE 12SL di [PTB-XL+](https://physionet.org/content/ptb-xl-plus/1.0.1/), algoritme EKG klinis yang dijalankan pada 500 Hz; konstanta 500 Hz disetel pada fold 9). Selisih = otomatis − 12SL, dalam ms:
 
@@ -92,6 +122,7 @@ Pada 250 Hz (mis. Holter) hasilnya setara: MAE PR 14, QRS 6, QT 12, QTc 14 ms. D
 Ambang dipilih pada INCART yang sama (belum ada set uji VT terpisah). Reproduksi: `python tools/eval_vt_incart.py --incart <folder INCART> --ptbxl <folder PTB-XL>`.
 
 **Keterbatasan yang diketahui:**
+- Asistol pada data resusitasi (artefak RJP, ekor kejutan defibrilasi, VF halus) sering tidak terdeteksi: 53 dari 73 jendela asistol VFDB lolos. Henti ventrikel dengan gelombang P yang masih ada tidak dibedakan secara khusus.
 - Deteksi run VT butuh denyut sinus di rekaman yang sama sebagai pembanding. Potongan pendek yang seluruhnya VT (tanpa denyut sinus) hanya tertangkap aturan takikardia kompleks lebar (QRS ≥ 120 ms), yang pada VT I30 tetap gagal karena QRS-nya terukur ±110 ms. Run VT polimorfik dapat terlewat karena syarat monomorfik.
 - Kode jarang tetap lemah meski ambangnya F2: di set uji, QT panjang dari model hanya 2/11 (PPV 0,06) dan efek elektrolit 0/9. QT panjang tetap terutama terdeteksi dari pengukuran QTc.
 - Interval diukur dari median beat. Pada input 100 Hz (resolusi 10 ms) selisihnya besar (lihat tabel); unggah sinyal asli (250–500 Hz) agar diukur pada resolusi tinggi. Rujukan validasi adalah algoritme 12SL, bukan pembacaan manual kardiolog. Mode JavaScript di browser (tanpa server lokal) selalu mengukur pada 100 Hz.
@@ -207,11 +238,11 @@ python src/finalize_full.py   # kalibrasi suhu + ambang (F1/F2/Holter) + metrik 
 python tools/export_web.py     # salin bobot & ambang ke web/index.html
 ```
 
-Bobot model terlatih tersedia di `model/resnet1d_best.pt` (normalisasi per sadapan di `model/norm.npz`).
+Bobot terlatih: `model/resnet1d_full.pt` (model 58 label yang dipakai `main.py`, `predict.py`, dan web; ambang & metrik di `model/labels.json`) dan `model/resnet1d_best.pt` (model 5 superclass untuk perbandingan ML vs CNN di atas; ambang Youden di `model/thresholds.json`). Normalisasi per sadapan di `model/norm.npz`. `predict.py` otomatis memakai model 58 label bila `resnet1d_full.pt` dan `labels.json` ada.
 
 ## Versi web (tanpa Python)
 
-`web/index.html` menjalankan model yang sama langsung di browser (JavaScript murni, bobot float16 tertanam, tanpa server). Buka file itu, atau aktifkan GitHub Pages dari folder `web/`. Unggah CSV EKG, pilih frekuensi sampling, dan hasil keluar dalam ±0,3 detik per 10 detik rekaman. Data tidak dikirim ke mana pun. Hasilnya identik dengan `predict.py` (selisih ≤ 0,001).
+`web/index.html` menjalankan model yang sama langsung di browser (JavaScript murni, bobot float16 tertanam, tanpa server). Buka file itu, atau aktifkan GitHub Pages dari folder `web/`. Unggah CSV EKG, pilih frekuensi sampling, dan hasil keluar dalam ±0,3 detik per 10 detik rekaman. Data tidak dikirim ke mana pun. Hasilnya sama dengan `predict.py`: selisih probabilitas ≤ 0,001 untuk ke-58 label, diuji otomatis oleh `tests/test_parity.py` (selisih terbesar saat ini ±0,0004).
 
 ## Prediksi dari EKG sendiri
 
@@ -222,14 +253,16 @@ python src/predict.py contoh/ekg_mi.csv
 
 ```
 Kode  Diagnosis                              Prob  Ambang  Hasil
-NORM  EKG normal                             0.37    0.48  -       #######
-MI    Infark miokard                         0.76    0.15  POSITIF ###############
-STTC  Perubahan segmen ST / gelombang T      0.00    0.18  -
-CD    Gangguan konduksi                      0.01    0.15  -
-HYP   Hipertrofi                             0.00    0.08  -
+NORM  EKG normal                             0.75    0.44  POSITIF ###############
+MI    Infark miokard                         0.60    0.12  POSITIF ############
+STTC  Perubahan segmen ST / gelombang T      0.00    0.28  -
+CD    Gangguan konduksi                      0.00    0.16  -
+HYP   Hipertrofi                             0.00    0.07  -
 
-Kesimpulan: Abnormal: Infark miokard (76%)
+Kesimpulan: Abnormal: Sinus bradikardia, Infark miokard
 ```
+
+Di bawah tabel superclass, terminal juga mencetak pengukuran (frekuensi, PR, QRS, QT/QTc, aksis) dan temuan positif per kategori dari laporan 8 kategori.
 
 **Format input yang diterima:**
 - **CSV** — 12 kolom (satu per sadapan), satuan **mV**, satu baris per sampel. Header nama sadapan (`I,II,III,aVR,aVL,aVF,V1,...,V6`) opsional; tanpa header, urutan kolom harus standar. Tentukan frekuensi sampling dengan `--fs` (default 100 Hz), misalnya `--fs 500`.
@@ -238,11 +271,25 @@ Kesimpulan: Abnormal: Infark miokard (76%)
 
 **Opsi:** `--plot hasil.png` menyimpan gambar 12 sadapan beserta hasilnya; `--json` untuk keluaran JSON.
 
-**Ambang** tiap kelas (`model/thresholds.json`) dipilih dengan indeks Youden pada set validasi. Satu EKG bisa positif untuk lebih dari satu kelas.
+**Ambang** tiap label (`model/labels.json`) = F1 maksimum di set validasi (fold 9), minimal 0,10. Satu EKG bisa positif untuk lebih dari satu label.
 
 Contoh input siap pakai ada di `contoh/` (EKG dari set uji PTB-XL: normal, MI, STTC, CD, HYP).
 
-> Gambar/foto EKG kertas **tidak** bisa langsung dipakai — model butuh sinyal digital. Model hanya mengenal 5 superclass PTB-XL; aritmia seperti fibrilasi atrium tidak diklasifikasikan tersendiri.
+> Gambar/foto EKG kertas tidak bisa langsung dipakai karena model butuh sinyal digital. Ubah dulu dengan `tools/digitize.py` (lihat [Digitalisasi EKG dari gambar](#digitalisasi-ekg-dari-gambar)).
+
+## Pengujian
+
+```bash
+pip install -r requirements-dev.txt
+python3 -m pytest -q tests
+```
+
+Suite `pytest` (±3 detik di CPU, tanpa dataset) memeriksa:
+
+- **API** (`tests/test_api.py`): `/api/health`, `/api/predict` lewat JSON dan CSV mentah (termasuk 500 Hz), CSV diurai di memori tanpa file sementara, penolakan input rusak (400), dan `/api/stats` melaporkan `resnet1d_full.pt`.
+- **Paritas JS vs PyTorch** (`tests/test_parity.py`, perlu Node.js): mesin `web/engine.js` dengan bobot float16 dari `web/index.html` harus berselisih ≤ 0,001 dari PyTorch untuk ke-58 label; salinan mesin di `index.html` harus identik dengan `engine.js`.
+- **Regresi** (`tests/test_regression.py`): 5 file `contoh/` (probabilitas superclass ±0,02, kode positif, kesimpulan), EKG hasil digitalisasi (LVH), fibrilasi ventrikel dan asistol sintetis, rekaman panjang, dan tidak ada VF/asistol palsu pada EKG PTB-XL.
+- **Pembacaan CSV** (`tests/test_parse.py`): urutan sadapan dari header, tanpa header, pemisah spasi, BOM, input transpos.
 
 ## Struktur
 
@@ -254,7 +301,8 @@ tests/      uji otomatis (test_digitize.py: digitalisasi EKG sintetis)
 docs/       makalah lengkap (PDF) + dokumentasi pelatihan (TRAINING.md)
 web/        versi browser (index.html, mandiri) + sumber JS: engine.js (model), measure.js (pengukuran), report.js (laporan)
 notebook/   notebook lengkap siap-Colab (penjelasan Bahasa Indonesia)
-model/      bobot CNN 5 kelas + model lengkap 58 label (resnet1d_full.pt, labels.json berisi ambang & metrik uji)
+model/      model lengkap 58 label (resnet1d_full.pt, labels.json berisi ambang & metrik uji) + bobot CNN 5 kelas (resnet1d_best.pt)
+tests/      suite pytest: API, paritas JS vs PyTorch, regresi (contoh/, VF, asistol), pembacaan CSV
 hasil/      kurva ROC, saliency, kurva pelatihan, metrik JSON, log
 ```
 

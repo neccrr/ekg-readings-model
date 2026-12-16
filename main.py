@@ -18,7 +18,7 @@ DEPS = ['torch', 'numpy', 'scipy', 'wfdb', 'matplotlib']
 # ---------- 1. Siapkan lingkungan Python otomatis ----------
 def ensure_env():
     try:
-        import torch, numpy, scipy, wfdb  # noqa: F401
+        import torch, numpy, scipy, wfdb, matplotlib  # noqa: F401
         return
     except ImportError:
         pass
@@ -95,12 +95,13 @@ class Stats:
         self.lat = deque(maxlen=500)
         self.n = self.err = 0
         self.ekg_s = 0.0
-        wpath = os.path.join(ROOT, 'model', 'resnet1d_best.pt')
+        wpath = M.get('path') or os.path.join(ROOT, 'model', 'resnet1d_full.pt')  # bobot yang benar-benar dimuat
         self.info = {
             'python': platform.python_version(), 'torch': P.torch.__version__,
             'platform': f'{platform.system()} {platform.release()} ({platform.machine()})',
             'cpu_count': os.cpu_count(), 'torch_threads': P.torch.get_num_threads(),
             'params': sum(p.numel() for p in M['model'].parameters()),
+            'model_file': os.path.basename(wpath), 'n_labels': len(M['labels']),
             'model_mb': round(os.path.getsize(wpath) / 1e6, 2), 'load_ms': round(load_ms, 1),
         }
 
@@ -170,13 +171,11 @@ def make_handler(M, S):
                     sig, fs = np.asarray(req['sig'], dtype=np.float32).T, float(req.get('fs', 100))
                 else:                                           # CSV mentah: curl --data-binary @file.csv "…?fs=257"
                     fs = float(parse_qs(urlparse(self.path).query).get('fs', ['100'])[0])
-                    import tempfile
-                    with tempfile.NamedTemporaryFile('wb', suffix='.csv', delete=False) as f:
-                        f.write(raw); tmp = f.name
-                    try:
-                        sig, fs = P.load_signal(tmp, fs)
-                    finally:
-                        os.unlink(tmp)
+                    sig, fs = P.parse_csv(raw.decode('utf-8-sig'), fs)  # diurai di memori, tanpa file sementara
+                if sig.ndim != 2 or sig.shape[1] != 12:
+                    raise ValueError(f'Butuh 12 sadapan, didapat bentuk {tuple(sig.shape)}.')
+                if not 1 <= fs <= 20000:
+                    raise ValueError(f'Frekuensi sampling tidak wajar: {fs:g} Hz.')
                 t2 = time.perf_counter()
                 q = parse_qs(urlparse(self.path).query)  # ?holter=1 : ambang voltase mode Holter / Mason–Likar
                 holter = q.get('holter', ['0'])[0].lower() in ('1', 'true', 'ya')
@@ -270,7 +269,8 @@ def main():
              P.torch.__version__, platform.platform(terse=True), os.cpu_count(), P.torch.get_num_threads())
     t0 = time.perf_counter(); M = P.load_model(); load_ms = (time.perf_counter() - t0) * 1000
     S = Stats(M, load_ms)
-    log.info('Model dimuat: %d parameter, %.1f MB, %.0f ms', S.info['params'], S.info['model_mb'], load_ms)
+    log.info('Model dimuat: %s (%d label), %d parameter, %.1f MB, %.0f ms', S.info['model_file'], S.info['n_labels'],
+             S.info['params'], S.info['model_mb'], load_ms)
     with P.torch.no_grad():                         # pemanasan agar permintaan pertama tidak lambat
         M['model'](P.torch.zeros(1, 12, 1000))
     self_test(M)

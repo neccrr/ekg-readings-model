@@ -242,12 +242,28 @@ def measure(sig, fs):
     out['kualitas'] = {'sadapan_datar': flat, 'sadapan_bising': noisy}
     x = _bp(sig, fs, 0.5, 40)
     amp = np.ptp(x, 0)
+    r, energy = _detect_qrs(x, fs)
+    fr, p = welch(x[:, [1, 6, 7, 8]].mean(1), fs, nperseg=min(len(x), int(4 * fs)))
+    band = p[(fr >= 3) & (fr <= 8)].sum() / (p[(fr >= 0.5) & (fr <= 40)].sum() + 1e-12)
 
-    # ---- Asistol: hampir tidak ada aktivitas listrik di semua sadapan ----
-    if np.median(amp) < 0.1:
+    # ---- Asistol: tidak ada kompleks QRS dan amplitudo sangat rendah di semua sadapan ----
+    # (a) garis datar: rentang puncak-ke-puncak median < 0,1 mV;
+    # (b) garis datar berderau: amplitudo persentil-95 median < 0,1 mV (tahan terhadap satu-dua artefak),
+    #     paling banyak 1 lonjakan energi QRS (> 3x median energi), dan bukan pola 3–8 Hz (VF halus).
+    #     Divalidasi pada MIT-BIH Malignant Ventricular Arrhythmia DB (episode ASYS) dan PTB-XL fold 9–10.
+    dev = np.abs(x - np.median(x, 0))
+    amp95 = float(np.median(np.percentile(dev, 95, axis=0)))
+    kompleks, _ = find_peaks(energy, height=3 * (np.median(energy) + 1e-12), distance=int(0.25 * fs))
+    out['amplitudo_p95_mV'] = round(amp95, 3)
+    if np.median(amp) < 0.1 or (amp95 < 0.1 and len(kompleks) <= 1 and band < 0.7):
         out['irama'] = 'Asistol / garis datar'
-        out['temuan'].append({'kode': 'ASYST', 'nama': 'Asistol (garis datar)', 'dasar': f'amplitudo median {np.median(amp):.2f} mV'})
-        out['dapat_dibaca'] = len(flat) < 12
+        dasar = (f'amplitudo median {np.median(amp):.2f} mV' if np.median(amp) < 0.1 else
+                 f'amplitudo p95 {amp95:.2f} mV, {len(kompleks)} kompleks QRS dalam {dur:.0f} s')
+        out['temuan'].append({'kode': 'ASYST', 'nama': 'Asistol (garis datar)', 'dasar': dasar})
+        out['peringatan'].append('Konfirmasi asistol: pastikan semua sadapan terpasang, naikkan gain, dan periksa '
+                                 'di lebih dari satu sadapan (bedakan dengan sadapan lepas atau VF halus)')
+        out['dapat_dibaca'] = True   # asistol adalah temuan, bukan rekaman yang tidak terbaca
+        out['daya_3_8Hz'] = round(float(band), 2)
         return out
     if len(flat) >= 4 or len(noisy) >= 6:
         out['dapat_dibaca'] = False
@@ -257,10 +273,7 @@ def measure(sig, fs):
         if flat: out['peringatan'].append('Sadapan datar/terlepas: ' + ', '.join(flat))
         if noisy: out['peringatan'].append('Sadapan bising: ' + ', '.join(noisy))
 
-    r, energy = _detect_qrs(x, fs)
     # ---- VF: tidak ada QRS teratur, aktivitas kacau 3-8 Hz ----
-    fr, p = welch(x[:, [1, 6, 7, 8]].mean(1), fs, nperseg=min(len(x), int(4 * fs)))
-    band = p[(fr >= 3) & (fr <= 8)].sum() / (p[(fr >= 0.5) & (fr <= 40)].sum() + 1e-12)
     rr = np.diff(r) / fs
     out['daya_3_8Hz'] = round(float(band), 2)
     # EKG normal PTB-XL: daya 3-8 Hz maksimal ±0,6; VF (CUDB) 0,8-0,9

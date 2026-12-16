@@ -5,12 +5,13 @@ function buildReport(modelOut, meas, auc = {}) {
   if (on('SR')) for (const k of ['JR?', 'AIVR?', 'VESC?', 'AF?', 'SVT?', 'AFL?']) delete rk[k];
   if (meas.irama === 'Irama sinus') rk.SR = { kode: 'SR', nama: 'Irama sinus', dasar: 'gelombang P positif di II sebelum tiap QRS' };
   if (meas.dapat_dibaca === false) rk.UNREAD = { kode: 'UNREAD', nama: 'Tidak dapat dibaca', dasar: (meas.peringatan || []).join('; ') };
+  const asistol = 'ASYST' in rk;   // pada asistol keluaran model untuk garis datar tidak bermakna
   const out = KATALOG.katalog.map(([kat, items]) => ({ kategori: kat, butir: items.map(([nama, mk, ak, cat]) => {
     const basis = []; let hit = false;
     const spes = mk.some(c => !c.endsWith('*') && on(c));
     for (const c of mk) { const key = c.replace('*', '');
       if (c.endsWith('*') && spes && nama !== 'EKG normal') continue;
-      if (on(key)) { hit = true; basis.push(`model: ${KATALOG.nama[key] || key} p=${modelOut[key][0].toFixed(2)}` + (auc[key] ? ` (AUC uji ${auc[key].toFixed(2)})` : '')); } }
+      if (!asistol && on(key)) { hit = true; basis.push(`model: ${KATALOG.nama[key] || key} p=${modelOut[key][0].toFixed(2)}` + (auc[key] ? ` (AUC uji ${auc[key].toFixed(2)})` : '')); } }
     for (const c of ak) if (rk[c]) { hit = true; basis.push(`pengukuran: ${rk[c].dasar}`); }
     const cak = !mk.length && !ak.length ? 'tidak' : mk.length && ak.length ? 'model+aturan' : mk.length ? 'model' : 'aturan';
     return { nama, positif: hit, dasar: basis, cakupan: cak, catatan: cat };

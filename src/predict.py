@@ -12,7 +12,7 @@ Offset DC (median) tiap sadapan dibuang per jendela, sehingga data Holter dengan
 
 PERINGATAN: model penelitian/pembelajaran, bukan alat diagnosis klinis.
 """
-import argparse, json, os, sys
+import argparse, io, json, os, sys, warnings
 import numpy as np, torch
 from scipy.signal import resample_poly
 from fractions import Fraction
@@ -51,18 +51,29 @@ class ResNet1D(nn.Module):
         return s.head(torch.cat([h.mean(-1), h.amax(-1)], 1))
 
 
+def parse_csv(text, fs=None):
+    """Baca isi CSV (teks) langsung dari memori. Kembalikan (sinyal [N, 12] dalam mV, urutan LEADS; fs)."""
+    text = text.lstrip('\ufeff')
+    first = text.split('\n', 1)[0]
+    has_header = any(c.isalpha() for c in first)
+    with warnings.catch_warnings():  # CSV kosong -> ditolak di _order_leads dengan pesan yang jelas
+        warnings.simplefilter('ignore', UserWarning)
+        sig = np.loadtxt(io.StringIO(text), delimiter=',' if ',' in first else None, skiprows=int(has_header), ndmin=2)
+    names = [h.strip().strip('"').upper() for h in first.replace(';', ',').split(',')] if has_header else None
+    return _order_leads(sig, names), fs or FS_MODEL
+
+
 def load_signal(path, fs=None):
     """Kembalikan (sinyal [N, 12] dalam mV, urutan LEADS; fs)."""
     if path.endswith('.csv') or path.endswith('.txt'):
-        with open(path) as f:
-            first = f.readline()
-        has_header = any(c.isalpha() for c in first)
-        sig = np.loadtxt(path, delimiter=',' if ',' in first else None, skiprows=int(has_header))
-        names = [h.strip().strip('"').upper() for h in first.replace(';', ',').split(',')] if has_header else None
-    else:  # WFDB
-        import wfdb
-        rec = wfdb.rdrecord(path.removesuffix('.hea').removesuffix('.dat'))
-        sig, names, fs = rec.p_signal, [n.upper() for n in rec.sig_name], fs or rec.fs
+        with open(path, encoding='utf-8-sig') as f:
+            return parse_csv(f.read(), fs)
+    import wfdb  # WFDB
+    rec = wfdb.rdrecord(path.removesuffix('.hea').removesuffix('.dat'))
+    return _order_leads(rec.p_signal, [n.upper() for n in rec.sig_name]), fs or rec.fs
+
+
+def _order_leads(sig, names):
     if sig.ndim != 2 or 12 not in sig.shape:
         raise ValueError(f'Butuh 12 sadapan, didapat bentuk {sig.shape}.')
     if sig.shape[1] != 12:
@@ -71,7 +82,7 @@ def load_signal(path, fs=None):
         sig = sig[:, [names.index(l) for l in LEADS]]
     elif names:
         print('Peringatan: nama kolom tidak dikenali; diasumsikan urutan I, II, III, aVR, aVL, aVF, V1-V6.')
-    return sig.astype(np.float32), fs or FS_MODEL
+    return sig.astype(np.float32)
 
 
 def windows(sig, fs):
@@ -106,17 +117,19 @@ def load_model():
     full = os.path.join(ROOT, 'model', 'resnet1d_full.pt'), os.path.join(ROOT, 'model', 'labels.json')
     if all(os.path.exists(f) for f in full):
         meta = json.load(open(full[1]))
-        m = ResNet1D(n_out=len(meta['labels'])); m.load_state_dict(torch.load(full[0], map_location='cpu'))
+        path = full[0]
+        m = ResNet1D(n_out=len(meta['labels'])); m.load_state_dict(torch.load(path, map_location='cpu'))
         labels, thr = meta['labels'], meta['thr']
         auc = {r['label']: r['auc'] for r in meta.get('metrics', []) if r.get('auc')}
         holter = meta.get('holter', {}).get('thr', {})
     else:
-        m = ResNet1D(); m.load_state_dict(torch.load(os.path.join(ROOT, 'model', 'resnet1d_best.pt'), map_location='cpu'))
+        path = os.path.join(ROOT, 'model', 'resnet1d_best.pt')
+        m = ResNet1D(); m.load_state_dict(torch.load(path, map_location='cpu'))
         labels, thr = CLASSES, json.load(open(os.path.join(ROOT, 'model', 'thresholds.json')))
         auc, holter = {}, {}
     m.eval()
-    return {'model': m, 'norm': np.load(os.path.join(ROOT, 'model', 'norm.npz')), 'labels': labels, 'thr': thr, 'auc': auc,
-            'thr_holter': holter}
+    return {'model': m, 'path': path, 'norm': np.load(os.path.join(ROOT, 'model', 'norm.npz')), 'labels': labels, 'thr': thr,
+            'auc': auc, 'thr_holter': holter}
 
 
 def predict_signal(sig, fs, M, laporan=True, holter=False):
@@ -165,7 +178,9 @@ def predict_signal(sig, fs, M, laporan=True, holter=False):
         # kesimpulan dari laporan (sama dengan tampilan web)
         rep = out['laporan']; g = {b['nama']: b for b in rep[0]['butir']}
         ab = [b['nama'].split(' (')[0] for k in rep[1:] for b in k['butir'] if b['positif'] and b['nama'] != 'Irama sinus']
-        if g['Tidak dapat dibaca (artefak/sadapan hilang)']['positif']:
+        if any(t['kode'] == 'ASYST' for t in meas.get('temuan', [])):
+            out['kesimpulan'] = 'Asistol: tidak ada kompleks QRS di semua sadapan (pastikan sadapan terpasang dan gain benar)'
+        elif g['Tidak dapat dibaca (artefak/sadapan hilang)']['positif']:
             out['kesimpulan'] = 'Tidak dapat dibaca: ' + ((meas.get('peringatan') or ['kualitas sinyal buruk'])[0])
         elif ab:
             out['kesimpulan'] = 'Abnormal: ' + ', '.join(ab)
