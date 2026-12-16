@@ -158,7 +158,9 @@ def predict_signal(sig, fs, M, laporan=True):
         # kesimpulan dari laporan (sama dengan tampilan web)
         rep = out['laporan']; g = {b['nama']: b for b in rep[0]['butir']}
         ab = [b['nama'].split(' (')[0] for k in rep[1:] for b in k['butir'] if b['positif'] and b['nama'] != 'Irama sinus']
-        if g['Tidak dapat dibaca (artefak/sadapan hilang)']['positif']:
+        if any(t['kode'] == 'ASYST' for t in meas.get('temuan', [])):
+            out['kesimpulan'] = 'Asistol: tidak ada kompleks QRS di semua sadapan (pastikan sadapan terpasang dan gain benar)'
+        elif g['Tidak dapat dibaca (artefak/sadapan hilang)']['positif']:
             out['kesimpulan'] = 'Tidak dapat dibaca: ' + ((meas.get('peringatan') or ['kualitas sinyal buruk'])[0])
         elif ab:
             out['kesimpulan'] = 'Abnormal: ' + ', '.join(ab)

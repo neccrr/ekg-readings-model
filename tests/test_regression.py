@@ -70,13 +70,42 @@ def test_ventricular_fibrillation(model, seed):
     assert 'Fibrilasi ventrikel' in out['kesimpulan']
 
 
-@pytest.mark.parametrize('sd', [0.0, 0.005])
+@pytest.mark.parametrize('sd', [0.0, 0.005, 0.02, 0.04])
 def test_asystole(model, sd):
+    """Garis datar, juga dengan derau dasar hingga 0,04 mV, terbaca asistol dengan kesimpulan yang jelas."""
     out = P.predict_signal(flat_signal(sd=sd), 100, model)
     m = out['pengukuran']
     assert m['irama'] == 'Asistol / garis datar'
     assert 'ASYST' in {t['kode'] for t in m['temuan']}
-    assert 'Asistol' in positives(out)
+    assert m['dapat_dibaca'] is True
+    assert any('Konfirmasi asistol' in w for w in m['peringatan'])
+    assert out['kesimpulan'].startswith('Asistol')
+    pos = positives(out)
+    assert 'Asistol' in pos and 'Tidak dapat dibaca (artefak/sadapan hilang)' not in pos
+    # keluaran model untuk garis datar tidak dipakai di laporan
+    assert not [b for k in out['laporan'] for b in k['butir'] if b['positif'] and any(d.startswith('model:') for d in b['dasar'])]
+
+
+def test_asystole_with_artifact_spike(model):
+    """Satu artefak tajam (mis. sentuhan elektroda) tidak menggagalkan deteksi asistol."""
+    sig = flat_signal(sd=0.02)
+    sig[400:404] += np.array([0.3, 0.8, 0.5, 0.1], np.float32)[:, None]
+    out = P.predict_signal(sig, 100, model)
+    assert out['pengukuran']['irama'] == 'Asistol / garis datar'
+
+
+def test_low_voltage_ecg_is_not_asystole(model):
+    """EKG voltase rendah (QRS ±0,2 mV) tetap punya kompleks QRS, jadi bukan asistol."""
+    sig = contoh('ekg_normal.csv')[0] * 0.2
+    m = P.predict_signal(sig, 100, model)['pengukuran']
+    assert 'ASYST' not in {t['kode'] for t in m['temuan']}
+    assert m['frekuensi_jantung'] > 0
+
+
+def test_fine_vf_is_not_asystole(model):
+    """VF halus (0,15 mV) tetap VF, tidak tertukar dengan asistol."""
+    m = P.predict_signal(vf_signal() * 0.15, 100, model)['pengukuran']
+    assert 'ASYST' not in {t['kode'] for t in m['temuan']}
 
 
 def test_long_recording_windows(model):
