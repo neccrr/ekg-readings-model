@@ -6,14 +6,14 @@ import pytest
 
 from conftest import CONTOH, CONTOH_FILES, P, contoh, flat_signal, vf_signal
 
-# Probabilitas superclass model 58 label saat suite ini dibuat. Toleransi 0,02 menangkap perubahan
+# Probabilitas superclass model 58 label (setelah kalibrasi suhu, PR #5). Toleransi 0,02 menangkap perubahan
 # bobot/pra-proses yang diam-diam, tanpa gagal karena perbedaan kecil antar versi PyTorch/BLAS.
 EXPECTED = {
-    'ekg_normal.csv': ({'NORM': 0.966, 'MI': 0.005, 'STTC': 0.003, 'CD': 0.008, 'HYP': 0.001}, ['SR'], 'Kemungkinan EKG normal'),
-    'ekg_mi.csv': ({'NORM': 0.751, 'MI': 0.604, 'STTC': 0.001, 'CD': 0.003, 'HYP': 0.001}, ['IMI', 'QWAVE'], 'Abnormal: '),
-    'ekg_sttc.csv': ({'NORM': 0.160, 'MI': 0.014, 'STTC': 0.912, 'CD': 0.013, 'HYP': 0.016}, ['NDT', 'NST_'], 'Abnormal: '),
-    'ekg_cd.csv': ({'NORM': 0.253, 'MI': 0.009, 'STTC': 0.072, 'CD': 0.810, 'HYP': 0.013}, ['LAFB'], 'Abnormal: '),
-    'ekg_hyp.csv': ({'NORM': 0.076, 'MI': 0.488, 'STTC': 0.067, 'CD': 0.022, 'HYP': 0.867}, ['LVH', 'VCLVH'], 'Abnormal: '),
+    'ekg_normal.csv': ({'NORM': 0.930, 'MI': 0.033, 'STTC': 0.011, 'CD': 0.018, 'HYP': 0.004}, ['SR'], 'Kemungkinan EKG normal'),
+    'ekg_mi.csv': ({'NORM': 0.811, 'MI': 0.333, 'STTC': 0.002, 'CD': 0.009, 'HYP': 0.004}, ['SR'], 'Abnormal: '),
+    'ekg_sttc.csv': ({'NORM': 0.225, 'MI': 0.082, 'STTC': 0.819, 'CD': 0.020, 'HYP': 0.033}, ['NDT', 'NST_'], 'Abnormal: '),
+    'ekg_cd.csv': ({'NORM': 0.321, 'MI': 0.040, 'STTC': 0.164, 'CD': 0.704, 'HYP': 0.024}, ['LAFB'], 'Abnormal: '),
+    'ekg_hyp.csv': ({'NORM': 0.190, 'MI': 0.488, 'STTC': 0.116, 'CD': 0.034, 'HYP': 0.784}, ['LVH', 'VCLVH'], 'Abnormal: '),
 }
 REPORT_ITEM = {'ekg_mi.csv': 'Infark miokard (lokasi)', 'ekg_cd.csv': 'Hemiblok anterior kiri (LAFB)',
                'ekg_hyp.csv': 'Hipertrofi ventrikel', 'ekg_sttc.csv': 'Depresi ST / iskemia'}

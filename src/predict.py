@@ -24,6 +24,7 @@ CLASSES = ['NORM', 'MI', 'STTC', 'CD', 'HYP']
 NAMA = {'NORM': 'EKG normal', 'MI': 'Infark miokard', 'STTC': 'Perubahan segmen ST / gelombang T',
         'CD': 'Gangguan konduksi', 'HYP': 'Hipertrofi'}
 FS_MODEL, N_SAMPLES = 100, 1000
+FS_MEASURE_MAX = 500  # pengukuran interval memakai sinyal asli (maks 500 Hz) sebelum diturunkan ke 100 Hz
 
 # Arsitektur sama dengan train_dl.py (disalin agar predict.py tidak perlu memuat dataset)
 import torch.nn as nn
@@ -98,6 +99,18 @@ def windows(sig, fs):
     return sig, np.stack([sig[s:s + N_SAMPLES] for s in starts])
 
 
+def measure_input(sig, fs, sig100):
+    """Sinyal untuk pengukuran berbasis aturan. Model tetap 100 Hz, tetapi interval (PR, QRS, QT) dan deteksi run VT
+    jauh lebih akurat pada frekuensi asli: > 500 Hz diturunkan ke 500 Hz, 100–500 Hz dipakai apa adanya."""
+    if fs is None or fs <= FS_MODEL + 1e-6:
+        return sig100, FS_MODEL
+    sig = np.nan_to_num(np.asarray(sig, dtype=np.float32))
+    if fs > FS_MEASURE_MAX:
+        fr = Fraction(FS_MEASURE_MAX, int(round(fs))).limit_denominator(10000)
+        return resample_poly(sig, fr.numerator, fr.denominator, axis=0), float(FS_MEASURE_MAX)
+    return sig, float(fs)
+
+
 def load_model():
     """Muat bobot, normalisasi, dan ambang sekali saja.
     Bila model/resnet1d_full.pt ada, dipakai model lengkap (5 superclass + kode SCP rinci)."""
@@ -108,17 +121,22 @@ def load_model():
         m = ResNet1D(n_out=len(meta['labels'])); m.load_state_dict(torch.load(path, map_location='cpu'))
         labels, thr = meta['labels'], meta['thr']
         auc = {r['label']: r['auc'] for r in meta.get('metrics', []) if r.get('auc')}
+        holter = meta.get('holter', {}).get('thr', {})
     else:
         path = os.path.join(ROOT, 'model', 'resnet1d_best.pt')
         m = ResNet1D(); m.load_state_dict(torch.load(path, map_location='cpu'))
         labels, thr = CLASSES, json.load(open(os.path.join(ROOT, 'model', 'thresholds.json')))
-        auc = {}
+        auc, holter = {}, {}
     m.eval()
-    return {'model': m, 'path': path, 'norm': np.load(os.path.join(ROOT, 'model', 'norm.npz')), 'labels': labels, 'thr': thr, 'auc': auc}
+    return {'model': m, 'path': path, 'norm': np.load(os.path.join(ROOT, 'model', 'norm.npz')), 'labels': labels, 'thr': thr,
+            'auc': auc, 'thr_holter': holter}
 
 
-def predict_signal(sig, fs, M, laporan=True):
-    """sig: array [N, 12] dalam mV (urutan I..V6), fs dalam Hz. Kembalikan dict hasil."""
+def predict_signal(sig, fs, M, laporan=True, holter=False):
+    """sig: array [N, 12] dalam mV (urutan I..V6), fs dalam Hz. Kembalikan dict hasil.
+    holter=True: rekaman Holter / elektroda Mason–Likar. Ambang kode yang bergantung voltase (hipertrofi)
+    dinaikkan ke titik kerja spesifisitas tinggi (model/labels.json, kunci "holter"), karena elektroda
+    ekstremitas di torso memperbesar amplitudo QRS dan memicu positif palsu LVH."""
     import time
     from measure import measure
     from report import build, NAMA_KODE
@@ -130,7 +148,7 @@ def predict_signal(sig, fs, M, laporan=True):
     with torch.no_grad():
         p = torch.sigmoid(M['model'](torch.from_numpy(x))).numpy().mean(0)
     t2 = time.perf_counter()
-    thr = M['thr']
+    thr = dict(M['thr'], **(M.get('thr_holter') or {})) if holter else M['thr']
     sup = M['labels'][:5]  # 5 superclass selalu di depan
     res = [{'kode': c, 'diagnosis': NAMA[c], 'probabilitas': round(float(p[k]), 4),
             'ambang': round(thr[c] if isinstance(thr, dict) and c in thr and not isinstance(thr[c], list) else thr[c], 4),
@@ -144,13 +162,15 @@ def predict_signal(sig, fs, M, laporan=True):
         kesimpulan = f"Kemungkinan EKG normal ({res[0]['probabilitas']:.0%})"
     else:
         kesimpulan = 'Tidak meyakinkan: tidak ada kelas yang melewati ambang'
-    out = {'kesimpulan': kesimpulan, 'durasi_detik': len(sig100) / FS_MODEL, 'jumlah_jendela': len(W),
+    out = {'kesimpulan': kesimpulan, 'durasi_detik': len(sig100) / FS_MODEL, 'jumlah_jendela': len(W), 'mode_holter': bool(holter),
            'hasil': res, 'kode': kode,
            'timing': {'preprocess_ms': round((t1 - t0) * 1000, 2), 'inference_ms': round((t2 - t1) * 1000, 2)},
            '_sig100': sig100}
     if laporan:
         t3 = time.perf_counter()
-        meas = measure(sig100, FS_MODEL)
+        sig_m, fs_m = measure_input(sig, fs, sig100)
+        meas = measure(sig_m, fs_m)
+        meas['fs_pengukuran'] = round(float(fs_m), 1)
         mo = {r['kode']: (r['probabilitas'], r['ambang']) for r in res}
         mo.update({r['kode']: (r['probabilitas'], r['ambang']) for r in kode})
         out['pengukuran'] = meas
@@ -178,13 +198,14 @@ def main(argv=None):
     ap.add_argument('--fs', type=float, help='frekuensi sampling (Hz) untuk CSV; default 100')
     ap.add_argument('--plot', help='simpan gambar EKG + hasil ke file PNG ini')
     ap.add_argument('--json', action='store_true', help='keluaran JSON')
+    ap.add_argument('--holter', action='store_true', help='rekaman Holter / Mason–Likar: ambang voltase (hipertrofi) dinaikkan')
     a = ap.parse_args(argv)
 
     if not (os.path.exists(a.input) or os.path.exists(a.input + '.hea')):
         sys.exit(f'File tidak ditemukan: {a.input}')
     try:
         sig, fs = load_signal(a.input, a.fs)
-        out = predict_signal(sig, fs, load_model())
+        out = predict_signal(sig, fs, load_model(), holter=a.holter)
     except ValueError as e:
         sys.exit(str(e))
     sig100, W, res, kesimpulan = out['_sig100'], range(out['jumlah_jendela']), out['hasil'], out['kesimpulan']
@@ -201,7 +222,7 @@ def main(argv=None):
     m = out.get('pengukuran') or {}
     if m:
         iv = m.get('interval_ms') or {}
-        print(f"\nPengukuran: {m.get('irama')} · {m.get('frekuensi_jantung', '—')}/menit · PR {iv.get('PR') or '—'} · QRS {iv.get('QRS') or '—'} · "
+        print(f"\nPengukuran ({m.get('fs_pengukuran', FS_MODEL):g} Hz): {m.get('irama')} · {m.get('frekuensi_jantung', '—')}/menit · PR {iv.get('PR') or '—'} · QRS {iv.get('QRS') or '—'} · "
               f"QT/QTc {iv.get('QT') or '—'}/{iv.get('QTc_Bazett') or '—'} ms · aksis {m.get('aksis_derajat', '—')}°")
         for w in m.get('peringatan', []):
             print('  ! ' + w)
