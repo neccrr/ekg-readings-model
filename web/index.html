@@ -146,6 +146,32 @@ footer a { color: var(--accent); }
 .legend3 { font-size: 0.78rem; color: var(--muted); margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .toggle { font: 500 0.82rem var(--f-body); background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 .report.only-pos .item:not(.pos) { display: none; }
+/* Saliency & kaliper */
+:root { --sal: 255, 140, 0; --cal: #0e5a8a; }
+:root[data-theme="dark"] { --sal: 255, 170, 60; --cal: #6cb4e4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sal: 255, 170, 60; --cal: #6cb4e4; } }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tools select { font-size: 0.8rem; padding: 4px 6px; max-width: 320px; }
+.toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.toggle:disabled { opacity: .5; cursor: not-allowed; }
+.stack { position: relative; min-width: 640px; }
+.stack canvas { min-width: 0; }
+#ecgOver { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.stack.cal #ecgOver { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.paper-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.paper-foot > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; align-content: start; min-width: 0; background: var(--bg); }
+.paper-foot > div[hidden] { display: none; }
+.paper-foot p { margin: 0; font-size: 0.82rem; color: var(--muted); }
+.paper-foot p b { color: var(--ink); font-weight: 600; }
+.leadbars { display: grid; grid-template-columns: repeat(2, 2.6em minmax(0, 1fr) 3.2em); gap: 3px 8px; align-items: center; font: 0.78rem var(--f-mono); }
+.leadbars .lb { display: block; height: 8px; border-radius: 4px; background: rgba(var(--sal), .85); }
+.leadbars .pc { text-align: right; color: var(--muted); }
+.calist { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 0.82rem; }
+.calist li { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+.calist .n { font: 600 0.72rem var(--f-mono); color: var(--cal); }
+.calist .v { font: 500 0.85rem var(--f-mono); }
+.calist .c { color: var(--muted); font-size: 0.78rem; }
+.autoiv { font: 0.8rem var(--f-mono); color: var(--muted); }
 </style>
 
 <div class="wrap">
@@ -237,7 +263,27 @@ footer a { color: var(--accent); }
       <div class="label" id="paper-h">Tampilan · 10 detik pertama</div>
       <div class="meta">25 mm/s · 10 mm/mV · kotak kecil 0,04 s × 0,1 mV</div>
     </div>
-    <div class="canvas-box"><canvas id="ecg" role="img" aria-label="Tampilan EKG 12 sadapan"></canvas></div>
+    <div class="tools">
+      <button class="toggle" id="salBtn" type="button" aria-pressed="false" title="Sorot sadapan dan bagian sinyal yang paling mendorong prediksi (butuh server lokal PyTorch)">Saliency</button>
+      <select id="salTarget" aria-label="Label yang dijelaskan saliency" hidden></select>
+      <button class="toggle" id="calBtn" type="button" aria-pressed="false" title="Seret di kertas EKG untuk mengukur interval (ms) dan amplitudo (mV)">Kaliper</button>
+      <button class="toggle" id="calClear" type="button" hidden>Hapus kaliper</button>
+    </div>
+    <div class="canvas-box"><div class="stack" id="stack"><canvas id="ecg" role="img" aria-label="Tampilan EKG 12 sadapan"></canvas><canvas id="ecgOver" aria-hidden="true"></canvas></div></div>
+    <div class="paper-foot">
+      <div id="salPanel" hidden>
+        <div class="label">Saliency</div>
+        <p id="salText"></p>
+        <div class="leadbars" id="salBars"></div>
+        <p>Oranye: makin pekat, makin besar pengaruh bagian itu terhadap probabilitas label. Angka di samping nama sadapan = bagian kontribusi sadapan itu. Metode: Grad-CAM (blok residual terakhir) × SmoothGrad gradien × input per sadapan. Saliency menunjukkan apa yang dipakai model, bukan bukti bahwa diagnosisnya benar.</p>
+      </div>
+      <div id="calPanel" hidden>
+        <div class="label">Kaliper</div>
+        <p id="calHint">Seret mendatar di kertas EKG dari awal sampai akhir gelombang. Tarik juga ke atas atau ke bawah untuk mengukur amplitudo. Esc menghapus kaliper terakhir. Resolusi sinyal 10 ms (100 Hz).</p>
+        <ul class="calist" id="calList"></ul>
+        <div class="autoiv" id="autoIv"></div>
+      </div>
+    </div>
   </section>
 
   <footer>
@@ -442,6 +488,90 @@ function m_corr(a, b) {
 }
 const m_r0 = v => Math.round(v), m_r2 = v => Math.round(v * 100) / 100;
 
+// Run takikardia kompleks lebar / VT berbasis morfologi (port _ventricular_runs di src/measure.py).
+// Denyut dibandingkan dengan template sinus pasien (per potongan 60 s), bukan median semua denyut.
+function m_unit(seg) {              // seg: [T][12] -> vektor satuan (rerata per sadapan dibuang), urutan t*12+l
+  const T = seg.length, v = new Float64Array(T * 12);
+  for (let l = 0; l < 12; l++) { let m = 0; for (let t = 0; t < T; t++) m += seg[t][l]; m /= T; for (let t = 0; t < T; t++) v[t * 12 + l] = seg[t][l] - m; }
+  let n = 0; for (const u of v) n += u * u; n = Math.sqrt(n) + 1e-9; for (let i = 0; i < v.length; i++) v[i] /= n;
+  return v;
+}
+const m_dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+function m_medTpl(segs) {           // median per sampel per sadapan dari beberapa segmen [T][12]
+  const T = segs[0].length, o = [], tmp = new Float64Array(segs.length);
+  for (let t = 0; t < T; t++) { const row = new Float64Array(12); for (let l = 0; l < 12; l++) { segs.forEach((s, k) => tmp[k] = s[t][l]); row[l] = m_median(tmp); } o.push(row); }
+  return o;
+}
+function m_qrsWidth(tpl) {          // sampel dengan kecepatan spasial > 30% puncak
+  const v = []; for (let t = 1; t < tpl.length; t++) { let s = 0; for (let l = 0; l < 12; l++) s += Math.abs(tpl[t][l] - tpl[t - 1][l]); v.push(s); }
+  const mx = Math.max(...v); return mx > 0 ? v.filter(u => u > 0.3 * mx).length : 0;
+}
+function m_clusters(U, thr, minFrac, maxN = 6) {
+  const n = U.length, C = U.map(a => U.map(b => m_dot(a, b))), free = new Array(n).fill(true), out = [];
+  while (out.length < maxN && free.filter(Boolean).length >= 3) {
+    let k = 0, best = -1;
+    for (let i = 0; i < n; i++) { let c = 0; if (free[i]) for (let j = 0; j < n; j++) if (free[j] && C[i][j] >= thr) c++; if (c > best) { best = c; k = i; } }
+    const mem = []; if (free[k]) for (let j = 0; j < n; j++) if (free[j] && C[k][j] >= thr) mem.push(j);
+    if (mem.length < Math.max(3, minFrac * n)) break;
+    out.push(mem); mem.forEach(j => free[j] = false);
+  }
+  return out;
+}
+function m_ventricularRuns(x, r, fs, thr = 0.75, minBeats = 3, maxRR = 0.6, minWidthRatio = 1.1, minInter = 0.3, chunkS = 60) {
+  const res = { runs: [], ditolak: [] }, N = x[0].length;
+  if (r.length < 4) return res;
+  const a = Math.floor(0.08 * fs), b = Math.floor(0.12 * fs), sh = Math.floor(0.04 * fs);
+  const ok = r.map(i => i - a - sh >= 0 && i + b + sh <= N), rk = r.filter((_, k) => ok[k]);
+  if (rk.length < 4) return res;
+  const seg = (i, lo, hi) => { const o = []; for (let t = i + lo; t < i + hi; t++) { const row = new Float64Array(12); for (let l = 0; l < 12; l++) row[l] = x[l][t]; o.push(row); } return o; };
+  const core = rk.map(i => seg(i, -a, b)), U = core.map(m_unit), L = a + b;
+  const nb = rk.length, sel = nb <= 800 ? [...Array(nb).keys()] : Array.from({ length: 800 }, (_, k) => k === 799 ? nb - 1 : Math.floor(k * ((nb - 1) / 799)));
+  const cl = m_clusters(sel.map(k => U[k]), 0.9, 0.03);
+  let wSin;
+  if (cl.length) { const w = cl.map(c => m_qrsWidth(m_medTpl(c.map(j => core[sel[j]])))); wSin = Math.min(...cl.map((c, k) => c.length >= 0.4 * cl[0].length ? w[k] : Infinity)); }
+  else wSin = m_qrsWidth(m_medTpl(core));
+  const wMax = wSin * minWidthRatio + 1;
+  res.lebar_sinus_ms = Math.round(wSin / fs * 1000);
+  const step = Math.floor(chunkS * fs), last = rk[rk.length - 1], edges = [];
+  if (last > 1.5 * chunkS * fs) { for (let e = step; e <= last; e += step) edges.push(e); edges.pop(); }
+  const parts = []; let p0 = 0;
+  for (const e of edges) { let p1 = p0; while (p1 < nb && rk[p1] < e) p1++; parts.push([...Array(p1 - p0).keys()].map(q => q + p0)); p0 = p1; }
+  parts.push([...Array(nb - p0).keys()].map(q => q + p0));
+  const Tp = parts.map(idx => {
+    const tp = []; if (idx.length < 3) return tp;
+    for (const c of m_clusters(idx.map(k => U[k]), 0.9, 0.1)) { const t = m_medTpl(c.map(j => core[idx[j]])); if (m_qrsWidth(t) <= wMax) tp.push(m_unit(t)); }
+    return tp;
+  });
+  for (let i = 0; i < Tp.length; i++) if (!Tp[i].length) {
+    let bj = -1; for (let d = 1; d < Tp.length && bj < 0; d++) { if (i - d >= 0 && Tp[i - d].length) bj = i - d; else if (i + d < Tp.length && Tp[i + d].length) bj = i + d; }
+    Tp[i] = bj >= 0 ? Tp[bj] : [m_unit(m_medTpl(core))];
+  }
+  const dstep = Math.max(1, Math.round(fs / 250)), shifts = [];
+  for (let d = 0; d <= 2 * sh; d += dstep) shifts.push(rk.map(i => m_unit(seg(i, -a - sh + d, -a - sh + d + L))));
+  const bestC = new Float64Array(nb).fill(-1);
+  parts.forEach((idx, pi) => { for (const t of Tp[pi]) for (const S of shifts) for (const k of idx) bestC[k] = Math.max(bestC[k], m_dot(S[k], t)); });
+  const corr = new Array(r.length).fill(NaN), pos = []; let q = 0;
+  r.forEach((_, k) => { pos.push(ok[k] ? q : -1); if (ok[k]) corr[k] = bestC[q++]; });
+  const rr = m_diff(r).map(v => v / fs), low = corr.map(c => (Number.isNaN(c) ? 1 : c) < thr);
+  let k = 0;
+  while (k < r.length) {
+    if (!low[k]) { k++; continue; }
+    let j = k; while (j + 1 < r.length && low[j + 1] && rr[j] < maxRR) j++;
+    const n = j - k + 1;
+    if (n >= minBeats) {
+      const rate = 60 / m_mean(rr.subarray(k, j)), rb = [];
+      for (let i = k; i <= j; i++) if (ok[i]) rb.push(pos[i]);
+      const inter = rb.length > 1 ? m_median(rb.slice(0, -1).map((u, i) => Math.max(...shifts.map(S => m_dot(S[rb[i + 1]], U[u]))))) : 0;
+      const wr = rb.length ? m_qrsWidth(m_medTpl(rb.map(i => core[i]))) / Math.max(1, wSin) : 0;
+      const cs = Float64Array.from(corr.slice(k, j + 1)).filter(c => !Number.isNaN(c));
+      const run = { mulai_s: Math.round(r[k] / fs * 100) / 100, denyut: n, frekuensi: Math.round(rate), korelasi_median: Math.round(m_median(cs) * 100) / 100,
+        korelasi_antar_denyut: Math.round(inter * 100) / 100, rasio_lebar: Math.round(wr * 100) / 100 };
+      (wr >= minWidthRatio && inter >= minInter ? res.runs : res.ditolak).push(run);
+    }
+    k = j + 1;
+  }
+  return res;
+}
 function ecgMeasure(sig) {           // sig: 12 array (mV, 100 Hz)
   const fs = 100, N = sig[0].length, out = { temuan: [], peringatan: [] }, dur = N / fs;
   const add = (kode, nama, dasar) => out.temuan.push({ kode, nama, dasar });
@@ -510,8 +640,8 @@ function ecgMeasure(sig) {           // sig: 12 array (mV, 100 Hz)
     if (prem[k] && c < 0.7) { pvc++; kinds.push('V'); } else if (c < 0.4 && r.length > 3) { pvc++; kinds.push('V'); }
     else if (sudden[k] && c >= 0.9) { pac++; kinds.push('S'); } else kinds.push('N'); });
   out.denyut_prematur = { pvc, pac };
-  let run = 0, best_run = 0;
-  idx.forEach((i, j) => { const kk = rpos.get(i), fast = kk > 0 && rr[kk - 1] < 0.6; run = (corr[j] < 0.7 && fast) ? run + 1 : 0; best_run = Math.max(best_run, run); });
+  const vr = m_ventricularRuns(x, r, fs); out.run_ventrikel = vr.runs.slice(0, 20);
+  const best_run = vr.runs.reduce((m, v) => Math.max(m, v.denyut), 0);
   out.run_ventrikel_terpanjang = best_run;
   // QT
   const after80 = l => { let m = 0; for (let t = off + Math.floor(0.08 * fs); t < L; t++) m = Math.max(m, Math.abs(T[l][t])); return m; };
@@ -601,7 +731,11 @@ function ecgMeasure(sig) {           // sig: 12 array (mV, 100 Hz)
   if (sok >= 3.5 || cornell > 2.8) add('LVH-V', 'Kriteria voltase LVH', `Sokolow-Lyon ${sok.toFixed(1)} mV (≥ 3,5) / Cornell ${cornell.toFixed(1)} mV (> 2,8)`);
   if (pvc) { const pat = kinds.join(''), big = pat.includes('NVNVNV') || pat.includes('VNVNVN');
     add('PVC', `Kontraksi ventrikel prematur (${pvc}× dalam ${m_r0(dur)} s)` + (big ? ' — pola bigemini' : ''), 'denyut prematur dengan morfologi berbeda'); }
-  if (best_run >= 3) add('NSVT?', `${best_run} denyut berbeda-morfologi berturut-turut > 100/menit (curigai VT non-sustained)`, 'run denyut ektopik cepat');
+  if (best_run >= 3) {
+    const lr = vr.runs.reduce((m, v) => v.denyut > m.denyut ? v : m), jenis = (lr.denyut - 1) * 60 / lr.frekuensi >= 30 ? 'sustained' : 'non-sustained';
+    add('NSVT?', `${best_run} denyut berbeda-morfologi berturut-turut > 100/menit (curigai VT ${jenis})`,
+      `${vr.runs.length} run; QRS lebih lebar dan berbeda dari template sinus pasien (korelasi < 0,75); terpanjang mulai detik ${m_r0(lr.mulai_s)}, ${lr.frekuensi}/menit`);
+  }
   if (pac) add('PAC', `Kontraksi atrium prematur (${pac}× dalam ${m_r0(dur)} s)`, 'denyut prematur dengan morfologi QRS sama');
   if (!wide) {
     for (const [g, ls] of Object.entries(M_GROUPS)) {
@@ -724,7 +858,14 @@ async function runModel(sig100, label, notes, tm = {}) {
   if (BACKEND) {
     $('verdict').textContent = 'Menghitung di server lokal (PyTorch)…';
     const tb = performance.now();
-    const body = JSON.stringify({ fs: 100, sig: s.map(ch => Array.from(ch, v => Math.round(v * 1e4) / 1e4)) });
+    // kirim sinyal asli (≤ 1000 Hz) agar server mengukur interval & run VT pada resolusi tinggi; model tetap 100 Hz di server
+    let sendSig = s, sendFs = 100;
+    const raw = tm.raw && tm.raw.fs > 100 && tm.raw.fs <= 1000 ? tm.raw : null;
+    if (raw) {
+      const maxR = Math.round(600 * raw.fs), rs = raw.sig.map(ch => ch.length > maxR ? ch.subarray(0, maxR) : ch);
+      if (rs[0].length * 12 * 9 < 55e6) { sendSig = rs; sendFs = raw.fs; }   // ±9 byte per nilai JSON; batas server 60 MB
+    }
+    const body = JSON.stringify({ fs: sendFs, sig: sendSig.map(ch => Array.from(ch, v => Math.round(v * 1e4) / 1e4)) });
     tm.serialize = performance.now() - tb;
     const tr = performance.now();
     const r = await fetch('/api/predict' + (holterOn() ? '?holter=1' : ''), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-File-Name': encodeURIComponent(label), 'X-Source-Fs': String(tm.fsIn || 100) }, body });
@@ -733,6 +874,7 @@ async function runModel(sig100, label, notes, tm = {}) {
     if (!r.ok) throw new Error(j.error || 'Server lokal menolak data.');
     acc = j.hasil.map(h => h.probabilitas).concat((j.kode || []).map(h => h.probabilitas)); nWin = j.jumlah_jendela;
     meas = j.pengukuran || null; rep = j.laporan || null; tm.measure = j.timing.measure_ms;
+    if (meas && meas.fs_pengukuran > 100) notes.push(`interval diukur pada ${meas.fs_pengukuran} Hz`);
     tm.server = j.timing; tm.bytes = body.length;
     tm.pre = j.timing.preprocess_ms; tm.inf = j.timing.inference_ms;
     tm.net = Math.max(0, tm.request - j.timing.total_ms) + tm.serialize + j.timing.read_ms + j.timing.parse_ms;
@@ -760,10 +902,12 @@ async function runModel(sig100, label, notes, tm = {}) {
     tm.measure = performance.now() - tq;
   }
   const ms = performance.now() - t0;
-  current = { sig: s, label };
+  current = { sig: s, label, probs: acc, meas };
+  SAL.data = null; CAL.list = [];
   const engine = BACKEND ? 'PyTorch · server lokal' : 'JavaScript · browser';
   render(acc, { label, dur: N / 100, windows: nWin, ms, notes, engine }, rep, meas);
   const td = performance.now(); drawECG(s); tm.draw = performance.now() - td;
+  updateTools();
   recordPerf({ label, dur: N / 100, windows: nWin, engine, backend: BACKEND, samples: N * 12, tm });
 }
 
@@ -802,6 +946,8 @@ function drawECG(sig) {
     g.beginPath(); g.moveTo(x0, y0 + j * mm); g.lineTo(x0 + W, y0 + j * mm); g.stroke(); }
   g.save(); g.beginPath(); g.rect(0, y0, wCss, H); g.clip();
   const layout = [[0, 3, 6, 9], [1, 4, 7, 10], [2, 5, 8, 11]];
+  GEO = { mm, x0, y0, rowMm, rows, wCss, hCss, dpr };
+  if (SAL.on && SAL.data) drawSaliency(g, layout);
   g.lineJoin = 'round'; g.font = `600 ${Math.max(10, 3.2 * mm)}px "IBM Plex Mono", monospace`;
   const trace = (ch, t0, t1, xs, base) => {
     let mean = 0; for (let t = t0; t < t1; t++) mean += ch[t]; mean /= (t1 - t0);
@@ -824,6 +970,139 @@ function drawECG(sig) {
   trace(sig[1], 0, 1000, x0, base);
   g.fillStyle = col('--ink'); g.fillText('II · strip irama', x0 + 1.5 * mm, y0 + (3 * rowMm + 5) * mm);
   g.restore();
+  drawOverlay();
+}
+
+// ---------- Saliency (server lokal PyTorch) ----------
+const SAL = { on: false, data: null, target: null };
+let GEO = null;
+function drawSaliency(g, layout) {
+  const { mm, x0, y0, rowMm } = GEO, d = SAL.data, rgb = getComputedStyle(document.documentElement).getPropertyValue('--sal').trim();
+  const band = (map, t0, t1, xs, top) => {
+    for (let t = t0; t < t1; t++) {
+      const v = map[t]; if (v < 0.08) continue;
+      g.fillStyle = `rgba(${rgb}, ${(0.12 + 0.6 * v).toFixed(3)})`;
+      g.fillRect(xs + (t - t0) * 0.25 * mm, top, 0.25 * mm + 0.4, rowMm * mm);
+    }
+  };
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) band(d.sadapan[layout[r][c]], c * 250, (c + 1) * 250, x0 + c * 62.5 * mm, y0 + r * rowMm * mm);
+  band(d.sadapan[1], 0, 1000, x0, y0 + 3 * rowMm * mm);
+  // persentase kontribusi di bawah nama sadapan
+  const pct = Object.fromEntries(d.kontribusi.map(k => [k.sadapan, k.persen]));
+  g.font = `600 ${Math.max(9, 2.6 * mm)}px "IBM Plex Mono", monospace`; g.fillStyle = `rgb(${rgb})`;
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+    const l = layout[r][c]; g.fillText(`${Math.round(pct[LEADS[l]])}%`, x0 + c * 62.5 * mm + 1.5 * mm, y0 + (r * rowMm + 8.5) * mm);
+  }
+}
+function salCandidates() {
+  if (!current || !current.probs) return [];
+  const L = META.labels, p = current.probs, idx = L.map((c, k) => k), pos = idx.filter(k => p[k] >= META.thr[L[k]]);
+  const rank = k => (k > 0 && k < 5 ? 0 : L[k] === 'NORM' ? 3 : L[k] === 'SR' ? 2 : 1);   // sama dengan default server
+  pos.sort((a, b) => rank(a) - rank(b) || p[b] - p[a]);
+  const rest = idx.filter(k => !pos.includes(k)).sort((a, b) => p[b] - p[a]).slice(0, Math.max(3, 8 - pos.length));
+  return [...pos.map(k => [k, true]), ...rest.map(k => [k, false])];
+}
+function fillSalTarget() {
+  const sel = $('salTarget'), L = META.labels, p = current.probs, c = salCandidates();
+  const opt = ([k]) => `<option value="${L[k]}">${L[k]} · ${esc(KATALOG.nama[L[k]] || L[k])} · p ${p[k].toFixed(2)}</option>`;
+  const pos = c.filter(x => x[1]), neg = c.filter(x => !x[1]);
+  sel.innerHTML = (pos.length ? `<optgroup label="Positif">${pos.map(opt).join('')}</optgroup>` : '')
+    + `<optgroup label="Probabilitas tertinggi lainnya">${neg.map(opt).join('')}</optgroup>`;
+  sel.value = c.length ? L[c[0][0]] : '';
+  SAL.target = sel.value;
+}
+async function fetchSaliency() {
+  if (!BACKEND || !current || !SAL.on) return;
+  const target = SAL.target, key = current;
+  $('salText').textContent = 'Menghitung saliency di server lokal…'; $('salBars').innerHTML = ''; $('salPanel').hidden = false;
+  try {
+    const sig = current.sig.map(ch => Array.from(ch.subarray(0, 1000), v => Math.round(v * 1e4) / 1e4));
+    const r = await fetch('/api/saliency', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-File-Name': encodeURIComponent(current.label) }, body: JSON.stringify({ fs: 100, sig, target }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Server menolak permintaan saliency.');
+    if (key !== current || target !== SAL.target || !SAL.on) return;   // EKG atau label sudah berganti
+    SAL.data = j; renderSalPanel(); drawECG(current.sig);
+  } catch (e) { $('salText').textContent = 'Saliency gagal: ' + e.message; }
+}
+function renderSalPanel() {
+  const d = SAL.data, top = d.kontribusi.slice(0, 3).map(k => `${k.sadapan} (${k.persen.toFixed(0)}%)`).join(', ');
+  const sec = v => v.toFixed(1).replace('.', ',');
+  const rg = d.rentang_detik.slice().sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).slice(0, 3).sort((a, b) => a[0] - b[0])
+    .map(([a, b]) => `${sec(a)}–${sec(b)} s`).join(', ');
+  $('salText').innerHTML = `Menjelaskan <b>${esc(d.target)} · ${esc(KATALOG.nama[d.target] || d.target)}</b> (p ${d.probabilitas.toFixed(2)}, ambang ${d.ambang.toFixed(2)}, ${d.positif ? 'positif' : 'negatif'}). `
+    + `Sadapan paling berpengaruh: <b>${esc(top)}</b>.` + (rg ? ` Rentang waktu paling berpengaruh: ${esc(rg)}.` : '') + ` <span class="meta">(dihitung ${Math.round(d.ms)} ms)</span>`;
+  const max = d.kontribusi[0].persen || 1;
+  $('salBars').innerHTML = d.kontribusi.map(k => `<span>${k.sadapan}</span><span><span class="lb" style="width:${(k.persen / max * 100).toFixed(1)}%"></span></span><span class="pc">${k.persen.toFixed(1)}%</span>`).join('');
+}
+
+// ---------- Kaliper ----------
+// Koordinat disimpan dalam mm kertas (relatif ke pojok grid), jadi tetap benar saat kanvas diubah ukurannya.
+const CAL = { on: false, list: [], drag: null };
+function drawOverlay() {
+  const cv = $('ecgOver'); if (!GEO) return;
+  const { mm, x0, y0, rowMm, wCss, hCss, dpr } = GEO, css = getComputedStyle(document.documentElement);
+  cv.width = Math.round(wCss * dpr); cv.height = Math.round(hCss * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, wCss, hCss);
+  const col = css.getPropertyValue('--cal').trim(), surf = css.getPropertyValue('--surface').trim();
+  const all = CAL.drag ? [...CAL.list, CAL.drag] : CAL.list;
+  all.forEach((c, i) => {
+    const xa = x0 + c.x1 * mm, xb = x0 + c.x2 * mm, top = y0 + c.row * rowMm * mm, bot = top + rowMm * mm;
+    const ya = y0 + c.y1 * mm, yb = y0 + c.y2 * mm;
+    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1.2; g.setLineDash([]);
+    g.beginPath(); g.moveTo(xa, top); g.lineTo(xa, bot); g.moveTo(xb, top); g.lineTo(xb, bot); g.stroke();
+    g.beginPath(); g.moveTo(xa, ya); g.lineTo(xb, ya); g.stroke();
+    const ah = Math.min(1.5 * mm, Math.abs(xb - xa) / 3), dir = Math.sign(xb - xa) || 1;
+    for (const [x, d] of [[xa, dir], [xb, -dir]]) { g.beginPath(); g.moveTo(x, ya); g.lineTo(x + d * ah, ya - ah / 2); g.lineTo(x + d * ah, ya + ah / 2); g.closePath(); g.fill(); }
+    if (Math.abs(c.y2 - c.y1) >= 0.5) {   // amplitudo: garis putus-putus dari ketinggian awal ke akhir
+      g.setLineDash([3, 3]); g.beginPath(); g.moveTo(xb - 2 * mm, yb); g.lineTo(xb + 2 * mm, yb); g.moveTo(xb, ya); g.lineTo(xb, yb); g.stroke(); g.setLineDash([]);
+    }
+    const m = calValues(c), txt = `#${i + 1}  ${m.ms} ms` + (m.bpm ? ` · ${m.bpm}/mnt` : '') + (m.mv != null ? ` · ${m.mv.toFixed(2).replace('.', ',')} mV` : '');
+    g.font = `600 ${Math.max(10, 2.9 * mm)}px "IBM Plex Mono", monospace`;
+    const tw = g.measureText(txt).width + 8, bh = Math.max(14, 3.6 * mm);
+    const tx = Math.min(Math.max(Math.min(xa, xb), 2), wCss - tw - 2), ty = Math.max(top + 1, ya - bh - 4);
+    g.fillStyle = surf; g.globalAlpha = 0.92; g.fillRect(tx, ty, tw, bh); g.globalAlpha = 1;
+    g.lineWidth = 1; g.strokeRect(tx, ty, tw, bh);
+    g.fillStyle = col; g.textBaseline = 'middle'; g.fillText(txt, tx + 4, ty + bh / 2); g.textBaseline = 'alphabetic';
+  });
+}
+function calValues(c) {
+  const ms = Math.round(Math.abs(c.x2 - c.x1) * 40 / 10) * 10;                   // 1 mm = 40 ms, dibulatkan ke 10 ms (resolusi 100 Hz)
+  const mv = Math.abs(c.y2 - c.y1) >= 0.5 ? Math.abs(c.y2 - c.y1) / 10 : null;   // 10 mm = 1 mV
+  const bpm = ms >= 250 && ms <= 2500 ? Math.round(60000 / ms) : null;           // bila yang diukur interval RR
+  return { ms, mv, bpm };
+}
+function autoIntervals() {
+  const m = (current && current.meas) || {}, iv = m.interval_ms || {};
+  const out = [['PR', iv.PR], ['QRS', iv.QRS], ['QT', iv.QT]].filter(x => x[1] != null);
+  if (m.frekuensi_jantung) out.push(['RR', Math.round(60000 / m.frekuensi_jantung)]);
+  return out;
+}
+function renderCalPanel() {
+  const auto = autoIntervals();
+  $('autoIv').textContent = auto.length ? 'Otomatis (median beat): ' + auto.map(([k, v]) => `${k} ${v}`).join(' · ') + ' ms' : 'Interval otomatis tidak tersedia untuk rekaman ini.';
+  $('calList').innerHTML = CAL.list.map((c, i) => {
+    const m = calValues(c);
+    const near = auto.map(([k, v]) => [k, v, Math.abs(m.ms - v) / v]).sort((a, b) => a[2] - b[2])[0];
+    const d = near ? m.ms - near[1] : 0;
+    const cmp = near && near[2] < 0.35 ? `paling dekat dengan ${near[0]} otomatis ${near[1]} ms (selisih ${d >= 0 ? '+' : '−'}${Math.abs(d)} ms)` : '';
+    return `<li><span class="n">#${i + 1}</span><span class="v">${m.ms} ms${m.bpm ? ` · ${m.bpm}/mnt` : ''}${m.mv != null ? ` · ${m.mv.toFixed(2).replace('.', ',')} mV` : ''}</span><span class="c">${cmp}</span></li>`;
+  }).join('');
+  $('calHint').hidden = CAL.list.length > 0;
+  $('calClear').hidden = !CAL.on || !CAL.list.length;
+}
+function paperPoint(e) {
+  const r = $('ecgOver').getBoundingClientRect(), { mm, x0, y0, rowMm, rows } = GEO;
+  const x = (e.clientX - r.left - x0) / mm, y = (e.clientY - r.top - y0) / mm;
+  return { x: Math.max(0, Math.min(250, x)), y: Math.max(0, Math.min(rows * rowMm, y)) };
+}
+function updateTools() {
+  const sb = $('salBtn');
+  sb.disabled = !BACKEND;
+  if (!BACKEND) sb.title = 'Saliency butuh server lokal PyTorch: jalankan python3 main.py lalu buka http://localhost:8000';
+  if (current && current.probs) fillSalTarget();
+  $('salTarget').hidden = !SAL.on; $('salPanel').hidden = !SAL.on; $('calPanel').hidden = !CAL.on;
+  if (CAL.on) renderCalPanel();
+  if (SAL.on) fetchSaliency();
 }
 
 // ---------- Laporan ----------
@@ -926,7 +1205,7 @@ function handleText(text, name) {
     const { sig, fs: fsUsed, notes } = parseCSV(text, fs);
     tm.parse = performance.now() - a; a = performance.now();
     const s100 = sig.map(ch => resampleTo100(ch, fsUsed));
-    tm.resample = performance.now() - a; tm.fsIn = fsUsed; tm.rowsIn = sig[0].length;
+    tm.resample = performance.now() - a; tm.fsIn = fsUsed; tm.rowsIn = sig[0].length; tm.raw = { sig, fs: fsUsed };
     document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', 'false'));
     showMsg(notes.length ? 'Catatan: ' + notes.join('; ') + '.' : '', 'info');
     if (fsUsed !== 100) notes.push(`diubah dari ${fsUsed} Hz ke 100 Hz`);
@@ -954,6 +1233,32 @@ $('holter').addEventListener('change', () => {
   $('holterNote').hidden = !holterOn();
   if (lastRun) runModel(lastRun[0], lastRun[1], [...lastRun[2]], { ...lastRun[3] }).catch(e => showMsg(e.message, 'err'));
 });
+$('salBtn').addEventListener('click', e => {
+  if (!BACKEND) return;
+  SAL.on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', SAL.on);
+  $('salTarget').hidden = !SAL.on; $('salPanel').hidden = !SAL.on;
+  if (SAL.on) fetchSaliency(); else if (current) drawECG(current.sig);
+});
+$('salTarget').addEventListener('change', e => { SAL.target = e.target.value; SAL.data = null; if (current) drawECG(current.sig); fetchSaliency(); });
+$('calBtn').addEventListener('click', e => {
+  CAL.on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', CAL.on);
+  $('stack').classList.toggle('cal', CAL.on); $('calPanel').hidden = !CAL.on; renderCalPanel();
+});
+$('calClear').addEventListener('click', () => { CAL.list = []; drawOverlay(); renderCalPanel(); });
+const over = $('ecgOver');
+over.addEventListener('pointerdown', e => {
+  if (!CAL.on || !GEO) return;
+  const p = paperPoint(e), row = Math.min(GEO.rows - 1, Math.floor(p.y / GEO.rowMm));
+  CAL.drag = { row, x1: p.x, x2: p.x, y1: p.y, y2: p.y }; over.setPointerCapture(e.pointerId); e.preventDefault();
+});
+over.addEventListener('pointermove', e => { if (!CAL.drag) return; const p = paperPoint(e); CAL.drag.x2 = p.x; CAL.drag.y2 = p.y; drawOverlay(); });
+const endDrag = () => {
+  if (!CAL.drag) return;
+  if (Math.abs(CAL.drag.x2 - CAL.drag.x1) >= 0.5) { CAL.list.push(CAL.drag); if (CAL.list.length > 8) CAL.list.shift(); }
+  CAL.drag = null; drawOverlay(); renderCalPanel();
+};
+over.addEventListener('pointerup', endDrag); over.addEventListener('pointercancel', endDrag);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && CAL.on && CAL.list.length) { CAL.list.pop(); drawOverlay(); renderCalPanel(); } });
 let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => current && drawECG(current.sig), 150); });
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => current && drawECG(current.sig));
 new MutationObserver(() => current && drawECG(current.sig)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -964,6 +1269,7 @@ setTimeout(async () => {
   if (location.protocol.startsWith('http') && ['localhost', '127.0.0.1'].includes(location.hostname)) {
     try { const r = await fetch('/api/health'); BACKEND = r.ok && (await r.json()).ok === true; } catch (e) { BACKEND = false; }
   }
+  updateTools();
   loadSample('mi');
 }, 0);
 </script>

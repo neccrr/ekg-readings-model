@@ -62,12 +62,25 @@ def _template(x, r, fs, pre=0.35, post=0.65):
     return np.median(np.stack(beats), 0), a
 
 
-def _onset_offset(tpl, a, fs):
+HIRES_FS = 250   # mulai frekuensi ini dipakai delineasi resolusi tinggi (disetel pada PTB-XL 500 Hz, fold 9)
+
+
+def _box(y, n):
+    """Rerata bergerak panjang n sampel (tepi diperpanjang), per kolom."""
+    n = max(1, int(n))
+    if n == 1:
+        return y
+    yp = np.pad(y, [(n // 2, n - 1 - n // 2)] + [(0, 0)] * (y.ndim - 1), mode='edge')
+    c = np.cumsum(np.concatenate([np.zeros((1,) + yp.shape[1:]), yp]), 0)
+    return (c[n:] - c[:-n]) / n
+
+
+def _onset_offset(tpl, a, fs, frac=0.07):
     """Awal & akhir QRS dari kecepatan spasial median beat."""
     v = np.abs(np.diff(tpl, axis=0)).sum(1)
     v = np.convolve(v, np.ones(max(1, int(0.012 * fs))) / max(1, int(0.012 * fs)), 'same')
     base = np.percentile(v, 10); pk = v[a - int(0.06 * fs):a + int(0.06 * fs)].max()
-    thr = base + 0.07 * (pk - base)
+    thr = base + frac * (pk - base)
     on = a
     while on > a - int(0.12 * fs) and v[on] > thr:
         on -= 1
@@ -75,6 +88,150 @@ def _onset_offset(tpl, a, fs):
     while off < a + int(0.16 * fs) and off < len(v) - 1 and v[off] > thr:
         off += 1
     return on, off
+
+
+def _t_end_hires(T, t_lo, t_hi, fs):
+    """Akhir T global untuk sinyal ≥ 250 Hz: metode tangen per sadapan pada median beat yang diperhalus 60 ms
+    (jendela turunan 120 ms setelah puncak T), lalu persentil ke-75 dari sadapan dengan T ≥ 0,15 mV
+    (≥ 0,1 mV bila tidak ada). Persentil ke-75 mendekati QT global (awal QRS paling awal - akhir T paling akhir)."""
+    Y = _box(T, 0.06 * fs)
+    for minamp in (0.15, 0.1):
+        tes = []
+        for l in range(T.shape[1]):
+            y = Y[:, l]; tp = t_lo + int(np.argmax(np.abs(y[t_lo:t_hi])))
+            if abs(y[tp]) < minamp:
+                continue
+            z = y * np.sign(y[tp]); d = np.gradient(z)
+            after = d[tp:min(len(d), tp + int(0.12 * fs))]
+            if len(after) < 3:
+                continue
+            j = tp + int(np.argmin(after))
+            if d[j] < 0:
+                tes.append(j + z[j] / (-d[j]))
+        if tes:
+            return float(np.percentile(tes, 75))
+    return None
+
+
+def _beat_matrix(x, r, fs, pre=0.08, post=0.12, pad=0.0):
+    """Segmen QRS tiap denyut (12 sadapan digabung), dikurangi rerata per sadapan. Denyut di tepi diabaikan."""
+    a, b, p = int(pre * fs), int(post * fs), int(pad * fs)
+    ok = np.array([i - a - p >= 0 and i + b + p <= len(x) for i in r], bool)
+    M = np.stack([x[i - a - p:i + b + p] for i in r[ok]]) if ok.any() else np.zeros((0, a + b + 2 * p, x.shape[1]))
+    return M, ok
+
+
+def _unit(M):
+    M = M - M.mean(1, keepdims=True)
+    V = M.reshape(len(M), -1)
+    return V / (np.linalg.norm(V, axis=1, keepdims=True) + 1e-9)
+
+
+def _qrs_width(tpl):
+    """Lebar QRS relatif (sampel) dari kecepatan spasial median beat: jumlah sampel di atas 30% puncak."""
+    v = np.abs(np.diff(tpl, axis=0)).sum(1)
+    return int((v > 0.3 * v.max()).sum()) if v.max() > 0 else 0
+
+
+def _clusters(U, thr=0.9, min_frac=0.1, max_n=6):
+    """Pengelompokan rakus berdasarkan korelasi morfologi (U: vektor satuan per denyut)."""
+    C = U @ U.T
+    free = np.ones(len(U), bool); out = []
+    while len(out) < max_n and free.sum() >= 3:
+        nb = (C >= thr) & free[None, :] & free[:, None]
+        k = int(np.argmax(nb.sum(1))); mem = np.where(nb[k])[0]
+        if len(mem) < max(3, min_frac * len(U)):
+            break
+        out.append(mem); free[mem] = False
+    return out
+
+
+def _ventricular_runs(x, r, fs, thr=0.75, min_beats=3, max_rr=0.6, min_width_ratio=1.1, min_inter=0.3, chunk_s=60):
+    """Deteksi run takikardia kompleks lebar / VT berbasis morfologi, tidak bergantung pada lebar QRS absolut
+    (yang pada 100 Hz terukur terlalu sempit sehingga VT INCART I30 terlewat).
+
+    1. Denyut dikelompokkan berdasarkan korelasi morfologi QRS 12 sadapan (−80..+120 ms dari R).
+       Lebar QRS sinus pasien = kelompok besar dengan QRS tersempit (bukan median semua denyut: pada Holter
+       dengan run VT panjang, median semua denyut bisa jadi morfologi VT itu sendiri).
+    2. Template sinus dibuat per potongan 60 detik karena morfologi sinus bergeser selama Holter
+       (posisi tubuh, elektroda). Kelompok "normal" = kelompok yang tidak lebih lebar dari QRS sinus.
+       Potongan tanpa kelompok normal (mis. seluruhnya VT) memakai template potongan terdekat.
+    3. Tiap denyut dikorelasikan dengan template normal (nilai maksimum, geser ±40 ms untuk koreksi posisi R).
+    4. Run = ≥ 3 denyut berturut-turut dengan korelasi < thr dan RR < 0,6 s (> 100/menit), yang secara
+       keseluruhan lebih lebar dari QRS sinus (≥ 1,1×) dan monomorfik (korelasi antar-denyut ≥ 0,3)
+       untuk menyingkirkan artefak/bising.
+    """
+    res = {'runs': [], 'ditolak': [], 'corr': np.full(len(r), np.nan), 'template_ok': False}
+    if len(r) < 4:
+        return res
+    sh = int(0.04 * fs)
+    M, ok = _beat_matrix(x, r, fs, pad=0.04)
+    if len(M) < 4:
+        return res
+    rk = r[ok]
+    core = M[:, sh:M.shape[1] - sh]                       # segmen tanpa padding (posisi R terdeteksi)
+    U = _unit(core)
+    # ---- lebar QRS sinus global (maks 800 denyut agar cepat pada Holter panjang) ----
+    sel = np.arange(len(U)) if len(U) <= 800 else np.linspace(0, len(U) - 1, 800).astype(int)
+    cl = _clusters(U[sel], min_frac=0.03)
+    if cl:
+        w = [_qrs_width(np.median(core[sel[c]], 0)) for c in cl]
+        big = [k for k in range(len(cl)) if len(cl[k]) >= 0.4 * len(cl[0])]
+        w_sin = min(w[k] for k in big); res['template_ok'] = True
+    else:
+        w_sin = _qrs_width(np.median(core, 0))
+    w_max = w_sin * min_width_ratio + 1
+    res['lebar_sinus_ms'] = _r(w_sin / fs * 1000)
+    # ---- template normal per potongan ----
+    edges = np.arange(0, rk[-1] + 1, int(chunk_s * fs))[1:-1] if rk[-1] > 1.5 * chunk_s * fs else []
+    parts = np.split(np.arange(len(rk)), np.searchsorted(rk, edges))
+    T = []
+    for idx in parts:
+        tp = []
+        for c in _clusters(U[idx], min_frac=0.1) if len(idx) >= 3 else []:
+            t = np.median(core[idx[c]], 0)
+            if _qrs_width(t) <= w_max:
+                tp.append(_unit(t[None])[0])
+        T.append(tp)
+    for i in range(len(T)):                                # potongan tanpa template normal -> potongan terdekat
+        if not T[i]:
+            near = sorted((abs(j - i), j) for j in range(len(T)) if T[j])
+            T[i] = T[near[0][1]] if near else [_unit(np.median(core, 0)[None])[0]]
+    # ---- korelasi tiap denyut dengan template normal, geser ±40 ms ----
+    L = core.shape[1]; best_c = np.full(len(M), -1.0)
+    step = max(1, int(round(fs / 250)))                   # resolusi geser ±4 ms cukup
+    shifts = [_unit(M[:, d:d + L]) for d in range(0, 2 * sh + 1, step)]
+    for idx, tp in zip(parts, T):
+        for t in tp:
+            for S in shifts:
+                best_c[idx] = np.maximum(best_c[idx], S[idx] @ t)
+    corr = np.full(len(r), np.nan); corr[ok] = best_c
+    res['corr'] = corr
+    # ---- run cepat dengan morfologi berbeda ----
+    rr = np.diff(r) / fs
+    low = np.nan_to_num(corr, nan=1.0) < thr
+    pos = np.cumsum(ok) - 1
+    k = 0
+    while k < len(r):
+        if not low[k]:
+            k += 1; continue
+        j = k
+        # denyut berikutnya ikut run bila morfologi berbeda dan RR ke denyut sebelumnya < max_rr
+        while j + 1 < len(r) and low[j + 1] and rr[j] < max_rr:
+            j += 1
+        n = j - k + 1
+        if n >= min_beats:
+            rate = 60 / float(np.mean(rr[k:j]))
+            rb = [pos[q] for q in range(k, j + 1) if ok[q]]
+            Ur = U[rb]
+            inter = float(np.median([max(S[rb[q + 1]] @ Ur[q] for S in shifts) for q in range(len(Ur) - 1)])) if len(Ur) > 1 else 0.0
+            wr = _qrs_width(np.median(core[rb], 0)) / max(1, w_sin) if rb else 0.0
+            run = {'mulai_s': round(float(r[k] / fs), 2), 'denyut': int(n), 'frekuensi': _r(rate),
+                   'korelasi_median': round(float(np.nanmedian(corr[k:j + 1])), 2),
+                   'korelasi_antar_denyut': round(inter, 2), 'rasio_lebar': round(float(wr), 2)}
+            (res['runs'] if wr >= min_width_ratio and inter >= min_inter else res['ditolak']).append(run)
+        k = j + 1
+    return res
 
 
 def measure(sig, fs):
@@ -126,7 +283,8 @@ def measure(sig, fs):
 
     tpl, a = _template(x, r, fs)
     rr_s = float(np.median(rr))
-    on, off = _onset_offset(tpl, a, fs)
+    hires = fs >= HIRES_FS
+    on, off = _onset_offset(tpl, a, fs, 0.05 if hires else 0.07)
     qrs_ms = (off - on) / fs * 1000
     base = np.median(tpl[max(0, on - int(0.04 * fs)):on + 1], 0)        # garis dasar = segmen PR
     T = tpl - base
@@ -155,20 +313,22 @@ def measure(sig, fs):
         elif sudden[k] and c >= 0.9: pac += 1; kinds.append('S')
         else: kinds.append('N')
     out['denyut_prematur'] = {'pvc': pvc, 'pac': pac}
-    # run denyut berbeda-morfologi yang cepat (>= 3 berturut-turut, > 100/menit) -> curigai VT
-    run, best_run = 0, 0
-    for k, (i, c) in enumerate(zip(idx, corr)):
-        kk = rpos[i]
-        fast = kk > 0 and rr[kk - 1] < 0.6
-        run = run + 1 if (c < 0.7 and fast) else 0
-        best_run = max(best_run, run)
+    # run denyut berbeda-morfologi yang cepat (>= 3 berturut-turut, > 100/menit) dibanding template sinus -> curigai VT
+    vr = _ventricular_runs(x, r, fs)
+    runs = vr['runs']
+    best_run = max([v['denyut'] for v in runs], default=0)
+    out['run_ventrikel'] = runs[:20]
     out['run_ventrikel_terpanjang'] = int(best_run)
 
     # ---- Interval ----
     lead_t = max([LI['II'], LI['V5'], LI['V2']], key=lambda l: np.abs(T[off + int(0.08 * fs):, l]).max())
     t_lo, t_hi = off + int(0.06 * fs), min(len(T) - 1, a + int(min(0.6 * rr_s, 0.6) * fs))
     qt_ms = qtc_b = qtc_f = None
-    if t_hi > t_lo + 5:
+    if hires and t_hi > t_lo + 5:
+        tend = _t_end_hires(T, t_lo, t_hi, fs)
+        if tend is not None:
+            qt_ms = (tend - on) / fs * 1000
+    elif t_hi > t_lo + 5:
         tl = T[t_lo:t_hi, lead_t]; tp = t_lo + int(np.argmax(np.abs(tl)))
         sgn = np.sign(T[tp, lead_t]); d = np.gradient(T[:, lead_t] * sgn)
         after = d[tp:t_hi + int(0.15 * fs)]
@@ -177,10 +337,11 @@ def measure(sig, fs):
             if slope < 0:
                 tend = j + (T[j, lead_t] * sgn) / (-slope)  # metode tangen
                 qt_ms = (tend - on) / fs * 1000
-                if 240 < qt_ms < 700:
-                    qtc_b = qt_ms / np.sqrt(rr_s); qtc_f = qt_ms / np.cbrt(rr_s)
-                else:
-                    qt_ms = None
+    if qt_ms is not None:
+        if 240 < qt_ms < 700:
+            qtc_b = qt_ms / np.sqrt(rr_s); qtc_f = qt_ms / np.cbrt(rr_s)
+        else:
+            qt_ms = None
     # gelombang P di sadapan II
     pr_ms = None; p_amp = 0.0; p_present = False
     # jendela P: 250 ms sebelum QRS, tidak boleh melewati akhir T denyut sebelumnya (~60% RR setelah R)
@@ -192,7 +353,9 @@ def measure(sig, fs):
         p_present = bool((abs(p_amp) >= 0.05 or alt >= 0.07) and corr.size and np.median(corr) > 0.8)
         if p_present:
             ppos = p_lo + k; po = ppos
-            while po > max(p_lo, ppos - int(0.08 * fs)) and abs(T[po, LI['II']]) > 0.15 * abs(p_amp):
+            # awal P: titik saat |P| turun di bawah 15% puncak (35% pada resolusi tinggi, sesuai 12SL)
+            p_frac = 0.35 if hires else 0.15
+            while po > max(p_lo, ppos - int(0.08 * fs)) and abs(T[po, LI['II']]) > p_frac * abs(p_amp):
                 po -= 1
             pr_ms = (on - po) / fs * 1000
             if not 60 < pr_ms < 400: pr_ms = None
@@ -301,7 +464,11 @@ def measure(sig, fs):
         add('PVC', f'Kontraksi ventrikel prematur ({pvc}× dalam {dur:.0f} s)' + (' — pola bigemini' if big else ''), 'denyut prematur dengan morfologi berbeda')
 
     if best_run >= 3:
-        add('NSVT?', f'{best_run} denyut berbeda-morfologi berturut-turut > 100/menit (curigai VT non-sustained)', 'run denyut ektopik cepat')
+        lr = max(runs, key=lambda v: v['denyut'])
+        jenis = 'sustained' if (lr['denyut'] - 1) * 60 / lr['frekuensi'] >= 30 else 'non-sustained'
+        add('NSVT?', f'{best_run} denyut berbeda-morfologi berturut-turut > 100/menit (curigai VT {jenis})',
+            f"{len(runs)} run; QRS lebih lebar dan berbeda dari template sinus pasien (korelasi < 0,75); "
+            f"terpanjang mulai detik {_r(lr['mulai_s'])}, {lr['frekuensi']}/menit")
     if pac: add('PAC', f'Kontraksi atrium prematur ({pac}× dalam {dur:.0f} s)', 'denyut prematur dengan morfologi QRS sama')
     # ---- ST/T ----
     if not wide:

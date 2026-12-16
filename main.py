@@ -5,7 +5,7 @@
   python3 main.py --port 9000 --no-browser --log-file logs/server.log -v
 
 Saat pertama dijalankan, main.py membuat virtualenv .venv dan memasang dependensi (±1-3 menit).
-Web lokal memakai model PyTorch lewat API /api/predict; statistik performa di /api/stats.
+Web lokal memakai model PyTorch lewat API /api/predict; peta saliency di /api/saliency; statistik performa di /api/stats.
 PERINGATAN: model pembelajaran, bukan alat diagnosis klinis.
 """
 import os, sys, subprocess
@@ -43,6 +43,7 @@ from urllib.parse import unquote, urlparse, parse_qs  # noqa: E402
 import numpy as np  # noqa: E402
 sys.path.insert(0, os.path.join(ROOT, 'src'))
 import predict as P  # noqa: E402
+import saliency as SAL  # noqa: E402
 
 log = logging.getLogger('ekg')
 
@@ -151,6 +152,8 @@ def make_handler(M, S):
             return super().do_GET()
 
         def do_POST(self):
+            if self.path.startswith('/api/saliency'):
+                return self._saliency()
             if not self.path.startswith('/api/predict'):
                 return self._json(404, {'error': 'tidak ada'})
             name = unquote(self.headers.get('X-File-Name') or 'tanpa-nama')
@@ -207,6 +210,31 @@ def make_handler(M, S):
                 log.exception('GALAT %s', name)
                 S.add({'waktu': time.strftime('%H:%M:%S'), 'file': name, 'error': f'{type(e).__name__}: {e}'})
                 self._json(500, {'error': f'{type(e).__name__}: {e}'})
+        def _saliency(self):
+            """POST /api/saliency  {"sig": [12 x N] mV, "fs": 100, "target": "MI" | null, "start": 0 (sampel)}
+            -> peta saliency jendela 10 s untuk satu label (default: prediksi teratas)."""
+            t0 = time.perf_counter()
+            try:
+                n = int(self.headers.get('Content-Length', 0))
+                if n > 60_000_000:
+                    raise ValueError('Data terlalu besar (> 60 MB).')
+                req = json.loads(self.rfile.read(n))
+                sig, fs = np.asarray(req['sig'], dtype=np.float32).T, float(req.get('fs', 100))
+                if sig.ndim != 2 or sig.shape[1] != 12:
+                    raise ValueError(f'Butuh 12 sadapan, didapat bentuk {sig.shape}.')
+                sig100, _ = P.windows(sig, fs)
+                out = SAL.saliency(sig100, M, target=req.get('target') or None, start=int(req.get('start') or 0))
+                out['ms'] = round((time.perf_counter() - t0) * 1000, 1)
+                self._json(200, out)
+                log.info('SALIENCY %s | %s p=%.2f | sadapan teratas %s | %.0f ms', unquote(self.headers.get('X-File-Name') or '-'),
+                         out['target'], out['probabilitas'],
+                         ', '.join(f"{c['sadapan']} {c['persen']:.0f}%" for c in out['kontribusi'][:3]), out['ms'])
+            except (ValueError, KeyError, json.JSONDecodeError) as e:
+                log.warning('SALIENCY DITOLAK | %s', e)
+                self._json(400, {'error': str(e)})
+            except Exception as e:  # noqa: BLE001
+                log.exception('SALIENCY GALAT')
+                self._json(500, {'error': f'{type(e).__name__}: {e}'})
     return H
 
 
@@ -252,7 +280,7 @@ def main():
     srv = ThreadingHTTPServer(('127.0.0.1', port), make_handler(M, S))
     url = f'http://localhost:{port}'
     log.info('Web aktif: %s   (Ctrl+C untuk berhenti)', url)
-    log.info('API: POST %s/api/predict · GET %s/api/stats', url, url)
+    log.info('API: POST %s/api/predict · POST %s/api/saliency · GET %s/api/stats', url, url, url)
     if a.log_file:
         log.info('Log juga disimpan ke %s', a.log_file)
     if not a.no_browser:
