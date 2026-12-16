@@ -97,7 +97,7 @@ Pembanding pada fold 10 (seed 0, resep lain sama; `--aug base` menghasilkan ulan
 | `gain` (skala global σ 0,20 + semua sadapan σ 0,15) | 0,923 | 0,918 | 0,877 | 0,932 | 17/28 |
 | `limb` (dipakai) | 0,928 | 0,921 | 0,901 | 0,947 | 18/28 |
 
-Skala global yang lebar (`gain`) merugikan kode voltase karena kriteria LVH memang bergantung voltase absolut. Tidak ada varian yang mengurangi positif palsu Holter pada ambang biasa; itu ditangani mode Holter (§7).
+Skala global yang lebar (`gain`) merugikan kode voltase karena kriteria LVH memang bergantung voltase absolut. Tidak ada varian yang mengurangi positif palsu Holter pada ambang biasa (kolom terakhir dihitung saat butir "Hipertrofi ventrikel" masih memakai superclass HYP sebagai cadangan). Positif palsu itu dikurangi dengan membuang cadangan HYP dari laporan (3/28) dan dengan mode Holter (0/28, §7).
 
 ### Label model 58 label
 

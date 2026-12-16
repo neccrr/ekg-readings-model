@@ -83,10 +83,10 @@ Setiap EKG menghasilkan **laporan 8 kategori** (di web, terminal, dan API) yang 
 | | LVH terdeteksi | Hipertrofi pada pasien non-LVH |
 |---|---|---|
 | Model sebelumnya, mode biasa | 4/4 | 16/28 |
-| Model sekarang, mode biasa | 4/4 | 18/28 |
+| Model sekarang, mode biasa | 4/4 | 3/28 |
 | Model sekarang, **mode Holter** | 3/4 | **0/28** |
 
-Model sekarang dilatih dengan jitter gain sadapan (terutama sadapan ekstremitas). Augmentasi ini sedikit memperlebar jarak probabilitas LVH antara pasien LVH dan non-LVH di INCART, tetapi tidak mengurangi positif palsu pada mode biasa. Positif palsu itu terutama datang dari superclass HYP, yang ambang Youden-nya rendah (spesifisitas 0,79 di PTB-XL). Bila rekaman berasal dari Holter, pakai mode Holter.
+Sebagian besar positif palsu lama datang dari superclass HYP, yang dulu dipakai sebagai cadangan butir "Hipertrofi ventrikel" dengan ambang Youden rendah (spesifisitas 0,79 di PTB-XL). Butir itu sekarang hanya memakai kode LVH, RVH, VCLVH, dan HVOLT. Di set uji PTB-XL (251 EKG dengan kode hipertrofi ventrikel), sensitivitas butir ini turun 0,88 → 0,68, sedangkan spesifisitas naik 0,79 → 0,94 dan PPV 0,36 → 0,60. Model sekarang juga dilatih dengan jitter gain sadapan (terutama sadapan ekstremitas), yang sedikit memperlebar jarak probabilitas LVH antara pasien LVH dan non-LVH di INCART.
 
 **VF (CU Ventricular Tachyarrhythmia DB):** 3/3 segmen VF terdeteksi, dan tidak ada positif palsu pada 2.158 EKG uji PTB-XL. Daya 3–8 Hz pada VF 0,79–0,91, sedangkan pada PTB-XL maksimal 0,62.
 

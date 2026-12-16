@@ -76,7 +76,7 @@ KATALOG = [
         ('Elevasi ST (curiga STEMI)', ['INJAS', 'INJAL'], ['STE'], 'model hanya mengenali cedera subendokardial; elevasi ST dari pengukuran'),
         ('Depresi ST / iskemia', ['STD_', 'ISC_', 'ISCAL', 'ISCIN', 'ISCIL', 'ISCAS', 'ISCLA', 'NST_', 'STTC*'], [], None),
         ('Inversi / kelainan gelombang T', ['INVT', 'NDT', 'NT_', 'LOWT'], [], None),
-        ('Hipertrofi ventrikel', ['LVH', 'RVH', 'VCLVH', 'HVOLT', 'HYP*'], [], None),
+        ('Hipertrofi ventrikel', ['LVH', 'RVH', 'VCLVH', 'HVOLT'], [], 'superclass HYP tidak dipakai sebagai cadangan (spesifisitasnya hanya 0,79 dan memicu positif palsu pada Holter)'),
         ('Pembesaran atrium', ['LAO/LAE', 'RAO/RAE'], [], None),
         ('QT memanjang', ['LNGQT'], ['LQT'], 'terutama dari pengukuran QTc; model jarang positif (11 contoh uji)'),
         ('QT memendek', [], ['SQT'], 'pengukuran QTc < 340 ms; tidak divalidasi'),

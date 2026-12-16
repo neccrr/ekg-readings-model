@@ -29,27 +29,12 @@
   "ringkasan": {
    "lvh_terdeteksi": 4,
    "n_lvh": 4,
-   "positif_palsu_non_lvh": 18,
+   "positif_palsu_non_lvh": 3,
    "n_non_lvh": 28,
    "rekaman_positif_palsu": [
-    "I03",
-    "I06",
-    "I08",
-    "I12",
-    "I16",
     "I18",
-    "I27",
-    "I33",
-    "I38",
     "I42",
-    "I47",
-    "I49",
-    "I51",
-    "I62",
-    "I65",
-    "I68",
-    "I70",
-    "I74"
+    "I51"
    ]
   },
   "rekaman": [
@@ -71,10 +56,8 @@
     "rekaman": "I03",
     "lvh_sumber": false,
     "diagnosis_sumber": "Acute MI patient 2 ST elevation, PVCs",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.18 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.1752,
      "LVH": 0.0364,
@@ -87,10 +70,8 @@
     "rekaman": "I06",
     "lvh_sumber": false,
     "diagnosis_sumber": "Transient ischemic attack patient 3 ST changes, PVCs",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.20 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.1972,
      "LVH": 0.1412,
@@ -103,10 +84,8 @@
     "rekaman": "I08",
     "lvh_sumber": false,
     "diagnosis_sumber": "",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.15 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.1549,
      "LVH": 0.1045,
@@ -133,10 +112,8 @@
     "rekaman": "I12",
     "lvh_sumber": false,
     "diagnosis_sumber": "",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.19 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.1916,
      "LVH": 0.1257,
@@ -163,10 +140,8 @@
     "rekaman": "I16",
     "lvh_sumber": false,
     "diagnosis_sumber": "Transient ischemic attack patient 8 right bundle branch block, polymorphic PVCs, noise",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.16 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.1572,
      "LVH": 0.0207,
@@ -239,10 +214,8 @@
     "rekaman": "I27",
     "lvh_sumber": false,
     "diagnosis_sumber": "",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.19 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.1886,
      "LVH": 0.1169,
@@ -269,10 +242,8 @@
     "rekaman": "I33",
     "lvh_sumber": false,
     "diagnosis_sumber": "",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.30 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.2977,
      "LVH": 0.2722,
@@ -302,10 +273,8 @@
     "rekaman": "I38",
     "lvh_sumber": false,
     "diagnosis_sumber": "Coronary artery disease, arterial hypertension patient 17 PVCs, couplets, triplets on tachycardia",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.16 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.1613,
      "LVH": 0.0693,
@@ -366,10 +335,8 @@
     "rekaman": "I47",
     "lvh_sumber": false,
     "diagnosis_sumber": "Earlier MI patient 21 PVCs on sinus arrhythmia, ventricular bigeminy",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.11 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.1091,
      "LVH": 0.0878,
@@ -382,10 +349,8 @@
     "rekaman": "I49",
     "lvh_sumber": false,
     "diagnosis_sumber": "",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.14 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.1358,
      "LVH": 0.1121,
@@ -457,10 +422,8 @@
     "rekaman": "I62",
     "lvh_sumber": false,
     "diagnosis_sumber": "Acute MI patient 27 ventricular rhythm, ST elevation",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.11 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.1072,
      "LVH": 0.0495,
@@ -473,10 +436,8 @@
     "rekaman": "I65",
     "lvh_sumber": false,
     "diagnosis_sumber": "",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.25 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.2474,
      "LVH": 0.1412,
@@ -489,10 +450,8 @@
     "rekaman": "I68",
     "lvh_sumber": false,
     "diagnosis_sumber": "",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.12 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.1242,
      "LVH": 0.0452,
@@ -505,10 +464,8 @@
     "rekaman": "I70",
     "lvh_sumber": false,
     "diagnosis_sumber": "",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.20 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.2015,
      "LVH": 0.1158,
@@ -537,10 +494,8 @@
     "rekaman": "I74",
     "lvh_sumber": false,
     "diagnosis_sumber": "Earlier MI patient 32 numerous fusion beats and PVCs on tachycardia",
-    "hipertrofi_dilaporkan": true,
-    "dasar": [
-     "model: Hipertrofi (superclass) p=0.12 (AUC uji 0.90)"
-    ],
+    "hipertrofi_dilaporkan": false,
+    "dasar": [],
     "p": {
      "HYP": 0.1177,
      "LVH": 0.0483,
@@ -1015,6 +970,32 @@
      "RVH": 0.0002
     }
    }
+  ]
+ },
+ "mode_istirahat_dengan_cadangan_HYP": {
+  "lvh_terdeteksi": 4,
+  "n_lvh": 4,
+  "positif_palsu_non_lvh": 18,
+  "n_non_lvh": 28,
+  "rekaman_positif_palsu": [
+   "I03",
+   "I06",
+   "I08",
+   "I12",
+   "I16",
+   "I18",
+   "I27",
+   "I33",
+   "I38",
+   "I42",
+   "I47",
+   "I49",
+   "I51",
+   "I62",
+   "I65",
+   "I68",
+   "I70",
+   "I74"
   ]
  }
 }
